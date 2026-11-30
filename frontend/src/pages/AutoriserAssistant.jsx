@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 
-// Étape OAuth : le membre connecté autorise (ou refuse) un assistant IA à accéder à l'ERP en son nom
+// Étape OAuth : le membre connecté autorise (ou refuse) un assistant IA à accéder à Périclès en son nom
 export default function AutoriserAssistant({ session }) {
   const [params] = useSearchParams();
   const id = params.get('demande') || '';

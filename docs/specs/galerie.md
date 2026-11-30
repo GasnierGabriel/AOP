@@ -1,4 +1,4 @@
-# Module Galerie — ERP ARECE
+# Module Galerie — Périclès
 
 > Spec à donner à Claude Code. À placer dans le repo (ex. `docs/specs/galerie.md`) puis : « Lis docs/specs/galerie.md et suis-le. »
 
@@ -12,7 +12,7 @@
 
 ## 1. Objectif et périmètre
 
-Ajouter une page **Galerie** à l'ERP : les photos de l'asso sont stockées dans un **Drive partagé Google dédié**, l'ERP les indexe et les affiche aux membres connectés, selon leurs permissions ERP. Les membres n'ont pas besoin d'accès au Drive.
+Ajouter une page **Galerie** à Périclès : les photos de l'asso sont stockées dans un **Drive partagé Google dédié**, Périclès les indexe et les affiche aux membres connectés, selon leurs permissions Périclès. Les membres n'ont pas besoin d'accès au Drive.
 
 **V1 (ce ticket), lecture seule :**
 - Synchronisation Drive → PostgreSQL (initiale + incrémentale)
@@ -21,7 +21,7 @@ Ajouter une page **Galerie** à l'ERP : les photos de l'asso sont stockées dans
 - Déclenchement manuel de la synchro et statut, réservés au Bureau
 
 **Hors périmètre V1, mais le code doit le permettre sans refonte :**
-- Upload depuis l'ERP
+- Upload depuis Périclès
 - Tags (compétitions existantes, membres présents, partenaires dont le logo est visible)
 - Drapeau « utilisable en communication externe » (droit à l'image)
 - Vidéos (ignorées en V1, juste comptées dans les logs)
@@ -103,7 +103,7 @@ Soft delete partout : on ne supprime jamais une ligne quand un fichier disparaî
 - Voir la galerie : Bureau, Actif L1/L2, Alumni L1/L2
 - Prospect : aucun accès
 - Synchro + lien vers le dossier Drive : Bureau
-- Centralise ces règles dans un seul endroit, avec les autres règles de l'ERP, pour pouvoir les changer facilement.
+- Centralise ces règles dans un seul endroit, avec les autres règles de Périclès, pour pouvoir les changer facilement.
 - Écris des tests de permission pour chaque route (accès autorisé / refusé par niveau).
 
 ## 7. Frontend
@@ -130,7 +130,7 @@ Soft delete partout : on ne supprime jamais une ligne quand un fichier disparaî
 - Checklist manuelle à me fournir à la fin :
   - [ ] 3 dossiers / ~50 photos dans le Drive → apparaissent après synchro complète
   - [ ] Ajout d'une photo → visible après la synchro incrémentale suivante
-  - [ ] Photo mise à la corbeille → disparaît de l'ERP
+  - [ ] Photo mise à la corbeille → disparaît de Périclès
   - [ ] Photo iPhone HEIC et photo portrait → miniature correcte et bien orientée
   - [ ] Miniature sans GPS (vérifier avec `exiftool`)
   - [ ] Compte Prospect → aucun accès, y compris aux URLs d'images directes

@@ -1,5 +1,5 @@
 {
-  "name": "arece-erp-backend",
+  "name": "pericles-backend",
   "version": "1.0.0",
   "main": "src/index.js",
   "scripts": {

@@ -27,7 +27,7 @@ export function dueState(task) {
   return task.dueDate <= todayIso(TASK_SOON_DAYS) ? 'soon' : null;
 }
 
-// Responsable : membre de l'ERP ({ userId, fullName }) ou nom saisi à la main ({ name })
+// Responsable : membre de Périclès ({ userId, fullName }) ou nom saisi à la main ({ name })
 export const assigneeName = (a) => a.fullName || a.name || '';
 export const assigneeKey = (a) => (a.userId ? `u${a.userId}` : `n${(a.name || '').toLowerCase()}`);
 export const isAssignedTo = (task, userId) => task.assignees.some((a) => a.userId === userId);

@@ -82,7 +82,7 @@ waitForDatabase()
   .then(runMigrations)
   .then(() => {
     console.log('✅ Schéma de base à jour');
-    app.listen(PORT, () => console.log(`🚀 API ARECE sur le port ${PORT}`));
+    app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
   })
   .catch((err) => {

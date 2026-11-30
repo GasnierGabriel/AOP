@@ -115,7 +115,7 @@ function createGalleryRouter({
     }
   });
 
-  // Tout le reste : session de l'ERP, membres ayant accès à la galerie
+  // Tout le reste : session de Périclès, membres ayant accès à la galerie
   router.use(authenticate, requireGallery);
   const requireManager = (req, res, next) =>
     canManageGallery(req.user) ? next() : res.status(403).json({ error: 'Réservé aux membres du bureau' });

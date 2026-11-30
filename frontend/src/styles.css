@@ -174,7 +174,7 @@ a:hover {
   padding: 32px 16px;
   background:
     linear-gradient(rgba(0, 15, 46, 0.82), rgba(0, 15, 46, 0.6) 45%, rgba(0, 32, 101, 0.92)),
-    url('./assets/login-hero.webp') center / cover no-repeat, /* photo du site arece.eu, servie par l'ERP (WebP, 2x plus léger) */
+    url('./assets/login-hero.webp') center / cover no-repeat, /* photo du site arece.eu, servie par Périclès (WebP, 2x plus léger) */
     var(--navy);
 }
 .auth-logo {
@@ -1453,7 +1453,7 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
   cursor: pointer;
 }
 .password-toggle:hover { background: var(--hover); color: var(--text); }
-/* Masque l'œil natif d'Edge : le bouton de l'ERP le remplace */
+/* Masque l'œil natif d'Edge : le bouton de Périclès le remplace */
 .password-input input::-ms-reveal { display: none; }
 .navbar-name { color: var(--white); }
 .navbar-name:hover { color: var(--white); }
@@ -1472,7 +1472,7 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 .connexion-form { margin-top: 16px; }
 .connexion .back { align-self: flex-start; }
 
-/* ERP Sponsoring */
+/* Sponsoring */
 .btn-light { background: var(--white); color: var(--navy); }
 .btn-light:hover:not(:disabled) { background: var(--light); transform: translateY(-1px); }
 .sponsor-kpis {

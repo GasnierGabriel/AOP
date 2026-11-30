@@ -20,7 +20,7 @@ const THUMB_SIZES = {
   sm: { width: 400, quality: 75 }, // grille
   lg: { width: 1600, quality: 82 }, // visionneuse
 };
-const THUMB_CONCURRENCY = 2; // le serveur héberge aussi l'ERP : 2 photos à la fois au plus
+const THUMB_CONCURRENCY = 2; // le serveur héberge aussi Périclès : 2 photos à la fois au plus
 const THUMB_MAX_ATTEMPTS = 3; // une photo en erreur est retentée 3 fois au plus (coupure réseau…)
 const MAX_ORIGINAL_BYTES = 200 * 1024 * 1024; // au-delà, pas de miniature (fichier anormal pour une photo)
 
