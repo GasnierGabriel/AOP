@@ -30,3 +30,31 @@ export function initials(fullName = '') {
 export function isComposing(e) {
   return e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229;
 }
+
+// « il y a 3 jours », « il y a 2 h », « à l'instant » (dates passées)
+export function timeAgo(value) {
+  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+  if (seconds < 60) return "à l'instant";
+  const steps = [
+    [60, 'minute'],
+    [24, 'hour'],
+    [30, 'day'],
+    [12, 'month'],
+    [Infinity, 'year'],
+  ];
+  let amount = seconds / 60;
+  let unit = 'minute';
+  for (const [size, name] of steps) {
+    unit = name;
+    if (amount < size) break;
+    amount /= size;
+  }
+  return rtf.format(-Math.floor(amount), unit);
+}
+
+// Temps de lecture d'un texte Markdown (200 mots par minute, 1 min au moins)
+export function readingMinutes(markdown = '') {
+  const words = markdown.replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}

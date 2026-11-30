@@ -298,6 +298,19 @@ CREATE TABLE IF NOT EXISTS wiki_pages (
 );
 CREATE INDEX IF NOT EXISTS wiki_pages_category_idx ON wiki_pages (category_id);
 
+-- Images du wiki (WebP, sans métadonnées), citées dans les pages par /api/wiki/images/<id>
+CREATE TABLE IF NOT EXISTS wiki_images (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  data          BYTEA NOT NULL,
+  mime_type     VARCHAR(40) NOT NULL DEFAULT 'image/webp',
+  width         INTEGER,
+  height        INTEGER,
+  size_bytes    INTEGER NOT NULL,
+  original_name VARCHAR(255),
+  uploaded_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS wiki_revisions (
   id          SERIAL PRIMARY KEY,
   page_id     INTEGER NOT NULL REFERENCES wiki_pages(id) ON DELETE CASCADE,
