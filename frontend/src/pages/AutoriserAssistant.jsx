@@ -50,9 +50,10 @@ export default function AutoriserAssistant({ session }) {
           </p>
           <ul className="consent-list">
             <li>✔ Consulter, créer, modifier, déplacer et commenter les tâches</li>
+            <li>✔ Supprimer une tâche, si tu en as le droit (son auteur ou le bureau)</li>
             <li>✔ Consulter, créer et modifier les pages du wiki (chaque modification reste dans l'historique)</li>
             {request.canSponsoring && <li>✔ Consulter et mettre à jour le sponsoring (partenaires, contacts, contreparties)</li>}
-            <li>✘ Rien supprimer, ni accéder à tes informations de connexion</li>
+            <li>✘ Rien supprimer d'autre (commentaires, wiki, sponsoring), ni accéder à tes informations de connexion</li>
           </ul>
           <p className="muted small">
             L'assistant agit avec tes droits. Tu pourras le déconnecter à tout moment dans{' '}
