@@ -63,8 +63,14 @@ export default function WikiEditor() {
       const end = area ? area.selectionEnd : f.content.length;
       const before = f.content.slice(0, start);
       const after = f.content.slice(end);
-      const prefix = ownLine && before && !before.endsWith('\n') ? '\n\n' : '';
-      const suffix = ownLine && !after.startsWith('\n') ? '\n' : '';
+      // Bloc à part (image, encadré) : une ligne vide avant et après, pour qu'il forme son propre paragraphe
+      const gap = (text, atStart) => {
+        if (!ownLine || !text) return '';
+        const edge = atStart ? text.match(/^\n*/)[0].length : text.match(/\n*$/)[0].length;
+        return '\n'.repeat(Math.max(0, 2 - edge));
+      };
+      const prefix = gap(before, false);
+      const suffix = after ? gap(after, true) : '\n';
       const inserted = `${prefix}${text}${suffix}`;
       requestAnimationFrame(() => {
         if (!area) return;
