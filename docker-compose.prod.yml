@@ -44,6 +44,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
+      # Anciennes adresses encore servies aux assistants IA déjà connectés (ex : https://erp.arece.eu)
+      LEGACY_PUBLIC_URLS: ${LEGACY_PUBLIC_URLS:-}
       PORT: 3000
       # SSO Google Workspace (facultatif : désactivé tant que l'ID et le secret sont vides)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -75,7 +77,7 @@ services:
     command: ["npm", "run", "gallery:worker"]
     restart: unless-stopped
     logging: *logging
-    mem_limit: 1536m # une photo HEIC décodée prend de la place : jamais au détriment de l'ERP
+    mem_limit: 1536m # une photo HEIC décodée prend de la place : jamais au détriment de Périclès
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://arece:${POSTGRES_PASSWORD}@postgres:5432/arece_db
@@ -94,14 +96,15 @@ services:
     restart: unless-stopped
     logging: *logging
     environment:
-      # ':80' derrière l'edge de la vitrine (cas de la prod) ; un nom de domaine (ex: erp.arece.eu)
+      # ':80' derrière l'edge de la vitrine (cas de la prod) ; un nom de domaine (ex: pericles.arece.eu)
       # active le HTTPS automatique, utile seulement en autonome (docker-compose.standalone.yml)
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
       # Ancienne adresse à rediriger vers PUBLIC_URL (ex: http://34.155.160.131) ; port interne inutilisé sinon
       REDIRECT_FROM: ${REDIRECT_FROM:-:8099}
     # Aucun port publié : le Caddy « edge » du site vitrine (dépôt arece-website) détient 80/443 (+ HTTP/3)
-    # sur l'hôte, gère les certificats et relaie erp.arece.eu vers web:80 par le réseau arece_public.
+    # sur l'hôte, gère les certificats et relaie pericles.arece.eu vers web:80 par le réseau arece_public
+    # (erp.arece.eu : redirigé, sauf les routes MCP/OAuth relayées pendant la transition, voir README).
     volumes:
       - caddy_data:/data
       - caddy_config:/config

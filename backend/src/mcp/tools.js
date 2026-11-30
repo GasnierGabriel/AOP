@@ -1,4 +1,4 @@
-// Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de l'ERP avec le jeton du membre :
+// Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de Périclès avec le jeton du membre :
 // mêmes droits, mêmes validations que dans l'interface. Seule suppression possible : une tâche (tache_supprimer).
 // Galerie en lecture seule, avec miniatures renvoyées comme images MCP pour que l'assistant les voie.
 const { z } = require('zod');
@@ -71,7 +71,7 @@ function findByName(list, name, label) {
   );
 }
 
-// Membre de l'ERP reconnu par son nom (ou « moi ») ; sinon personne sans compte
+// Membre de Périclès reconnu par son nom (ou « moi ») ; sinon personne sans compte
 function resolvePeople(names, members, me) {
   const notes = [];
   const people = names.map((raw) => {
@@ -176,8 +176,8 @@ function buildServer({ token, me }) {
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
-        "Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (https://erp.arece.eu). " +
-        'Appelle erp_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
+        `Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (${PUBLIC_URL}). ` +
+        'Appelle pericles_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
   );
@@ -187,7 +187,7 @@ function buildServer({ token, me }) {
   const loadTasks = () => call('GET', '/tasks');
 
   server.registerTool(
-    'erp_reference',
+    'pericles_reference',
     {
       title: 'Référentiel de Périclès',
       description: 'Membre connecté, pôles, membres pouvant être responsables, et valeurs possibles (statuts, priorités, rangs de sponsoring).',
