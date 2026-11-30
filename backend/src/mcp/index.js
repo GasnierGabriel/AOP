@@ -10,7 +10,7 @@ const {
 const { requireBearerAuth } = require('@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { query } = require('../db');
-const { authenticateToken, requireMember, userColumns } = require('../auth');
+const { authenticateToken, requireMember, userColumns, canViewGallery } = require('../auth');
 const { hasSponsoringAccess } = require('../sponsoring');
 const oauth = require('./oauth');
 const { buildServer } = require('./tools');
@@ -78,6 +78,7 @@ function mountMcp(app) {
       fullName: user.full_name,
       isBureau: user.is_bureau,
       canSponsoring: await hasSponsoringAccess(user),
+      canGallery: canViewGallery(user),
     };
     const server = buildServer({ token: req.auth.token, me });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -107,6 +108,7 @@ router.get('/demandes/:id', async (req, res) => {
   res.json({
     client: oauth.describeClient(request.metadata, request.params.redirectUri),
     canSponsoring: await hasSponsoringAccess(req.user),
+    canGallery: canViewGallery(req.user),
   });
 });
 

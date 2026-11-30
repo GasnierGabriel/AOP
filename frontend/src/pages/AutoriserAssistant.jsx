@@ -53,6 +53,7 @@ export default function AutoriserAssistant({ session }) {
             <li>✔ Supprimer une tâche, si tu en as le droit (son auteur ou le bureau)</li>
             <li>✔ Consulter, créer et modifier les pages du wiki (chaque modification reste dans l'historique)</li>
             {request.canSponsoring && <li>✔ Consulter et mettre à jour le sponsoring (partenaires, contacts, contreparties)</li>}
+            {request.canGallery && <li>✔ Parcourir la galerie photos et voir les photos (sans rien y modifier)</li>}
             <li>✘ Rien supprimer d'autre (commentaires, wiki, sponsoring), ni accéder à tes informations de connexion</li>
           </ul>
           <p className="muted small">
