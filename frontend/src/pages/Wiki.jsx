@@ -1,29 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
-import { formatDate } from '../utils';
+import { timeAgo } from '../utils';
+import { categoryColor } from '../wikiTheme';
 import Modal from '../components/Modal';
+import WikiThumb from '../components/WikiThumb';
 import { useConfirm } from '../components/ConfirmProvider';
 
-// Ligne de liste : titre, catégorie (si mélangées), extrait, dernière modification
+// Carte d'une page : vignette (première image, sinon emoji de la catégorie), titre, catégorie, extrait, dernière modification.
+// Toute la carte est cliquable (lien étiré sur le titre) ; la puce de catégorie reste un lien à part.
 export function WikiPageItem({ page, showCategory }) {
   return (
-    <li className="wiki-item">
-      <div className="wiki-item-head">
-        <Link to={`/wiki/p/${page.slug}`} className="wiki-item-title">
-          {page.title}
-        </Link>
+    <li className="card wiki-page-card" style={{ '--cat': categoryColor(page.category.slug) }}>
+      <WikiThumb cover={page.cover} emoji={page.category.emoji} />
+      <div className="wiki-page-card-body">
         {showCategory && (
-          <Link to={`/wiki/c/${page.category.slug}`} className="chip wiki-chip">
+          <Link to={`/wiki/c/${page.category.slug}`} className="wiki-cat-chip">
             {page.category.emoji} {page.category.name}
           </Link>
         )}
+        <Link to={`/wiki/p/${page.slug}`} className="wiki-page-card-title">
+          {page.title}
+        </Link>
+        {page.excerpt && <p className="wiki-page-card-excerpt">{page.excerpt}</p>}
+        <span className="muted small wiki-page-card-meta">
+          Modifiée {timeAgo(page.updatedAt)}
+          {page.updatedBy && ` par ${page.updatedBy.fullName}`}
+        </span>
       </div>
-      {page.excerpt && <p className="wiki-item-excerpt">{page.excerpt}</p>}
-      <span className="muted small">
-        Modifié le {formatDate(page.updatedAt)}
-        {page.updatedBy && ` par ${page.updatedBy.fullName}`}
-      </span>
     </li>
   );
 }
@@ -153,6 +157,8 @@ export default function Wiki() {
 
   const newPageLink = `/wiki/nouveau${slug ? `?categorie=${slug}` : ''}`;
   const recent = !slug && !search ? pages.slice(0, 8) : pages;
+  const home = !slug && !search;
+  const totalPages = categories.reduce((n, c) => n + (c.pageCount || 0), 0);
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
   if (slug && categories.length > 0 && !category) {
@@ -172,48 +178,64 @@ export default function Wiki() {
         </nav>
       )}
 
-      <div className="page-header">
-        <div>
-          <h1>{category ? `${category.emoji || ''} ${category.name}`.trim() : 'Wiki'}</h1>
-          <p className="muted">
-            {category
-              ? category.description || 'Pages de cette catégorie'
-              : "Les process et savoir-faire de l'asso, écrits par et pour les membres"}
-          </p>
-        </div>
-        <div className="wiki-header-actions">
-          {category && canManage && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setDialog(category)}>
-              Modifier la catégorie
-            </button>
+      {/* Bandeau : titre, présentation, recherche, et chiffres sur l'accueil */}
+      <header className={`wiki-banner${category ? ' is-category' : ''}`} style={category ? { '--cat': categoryColor(category.slug) } : undefined}>
+        <div className="wiki-banner-text">
+          {category && (
+            <span className="wiki-banner-emoji" aria-hidden="true">
+              {category.emoji || '📁'}
+            </span>
           )}
-          <Link to={newPageLink} className="btn btn-light">
-            + Nouvelle page
-          </Link>
+          <div>
+            <h1>{category ? category.name : 'Wiki'}</h1>
+            <p>
+              {category
+                ? category.description || 'Pages de cette catégorie'
+                : "Les process et savoir-faire de l'asso, écrits par et pour les membres"}
+            </p>
+            {home && categories.length > 0 && (
+              <p className="wiki-banner-stats">
+                {totalPages} page{totalPages > 1 ? 's' : ''} · {categories.length} catégorie{categories.length > 1 ? 's' : ''}
+                {pages[0] && ` · dernière modification ${timeAgo(pages[0].updatedAt)}`}
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+        <div className="wiki-banner-actions">
+          <input
+            type="search"
+            className="search wiki-search"
+            aria-label="Rechercher dans le wiki"
+            placeholder={category ? `Rechercher dans ${category.name}…` : 'Rechercher dans tout le wiki…'}
+            value={search}
+            onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
+          />
+          <div className="wiki-header-actions">
+            {category && canManage && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setDialog(category)}>
+                Modifier la catégorie
+              </button>
+            )}
+            <Link to={newPageLink} className="btn btn-primary">
+              + Nouvelle page
+            </Link>
+          </div>
+        </div>
+      </header>
 
-      <input
-        type="search"
-        className="search wiki-search"
-        aria-label="Rechercher dans le wiki"
-        placeholder={category ? `Rechercher dans ${category.name}…` : 'Rechercher dans tout le wiki…'}
-        value={search}
-        onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
-      />
-
-      {!slug && !search && (
+      {home && (
         <>
+          <h2 className="wiki-section-title">Catégories</h2>
           <div className="wiki-categories">
             {categories.map((c) => (
-              <Link key={c.id} to={`/wiki/c/${c.slug}`} className="card wiki-category">
+              <Link key={c.id} to={`/wiki/c/${c.slug}`} className="card wiki-category" style={{ '--cat': categoryColor(c.slug) }}>
                 <span className="wiki-category-emoji" aria-hidden="true">
                   {c.emoji || '📁'}
                 </span>
-                <h2>{c.name}</h2>
+                <h3>{c.name}</h3>
                 {c.description && <p className="muted small">{c.description}</p>}
                 <span className="wiki-category-count">
-                  {c.pageCount} page{c.pageCount > 1 ? 's' : ''}
+                  {c.pageCount} page{c.pageCount > 1 ? 's' : ''} →
                 </span>
               </Link>
             ))}
@@ -247,7 +269,7 @@ export default function Wiki() {
           )}
         </div>
       ) : (
-        <ul className="card wiki-list">
+        <ul className="wiki-page-grid">
           {recent.map((page) => (
             <WikiPageItem key={page.id} page={page} showCategory={!slug} />
           ))}

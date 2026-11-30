@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { errorMessage } from '../api';
 import Markdown from '../components/Markdown';
 import { useConfirm } from '../components/ConfirmProvider';
+import { uploadWikiImage } from '../wikiImages';
 
 const TEMPLATE = `## Objectif
 
@@ -18,6 +19,15 @@ Pourquoi ce process existe, à qui il sert.
 - Qui contacter :
 - Liens utiles :
 `;
+
+// Encadrés proposés par la barre d'outils (rendu coloré dans la page)
+const CALLOUT_SNIPPETS = [
+  ['ℹ️', 'Encadré « À savoir »', '> [!INFO]\n> '],
+  ['💡', 'Encadré « Astuce »', '> [!ASTUCE]\n> '],
+  ['⚠️', 'Encadré « Attention »', '> [!ATTENTION]\n> '],
+];
+
+let uploadCount = 0;
 
 // Création (/wiki/nouveau) ou modification (/wiki/p/:slug/modifier) d'une page
 const EDITOR_TABS = [
@@ -39,6 +49,74 @@ export default function WikiEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const initial = useRef(null); // contenu de départ, pour détecter les changements non enregistrés
+  const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [dragging, setDragging] = useState(false);
+
+  // Insère du texte au curseur (sur sa propre ligne si demandé) et replace le curseur après
+  const insertText = (text, { ownLine = false } = {}) => {
+    const area = textareaRef.current;
+    setForm((f) => {
+      const start = area ? area.selectionStart : f.content.length;
+      const end = area ? area.selectionEnd : f.content.length;
+      const before = f.content.slice(0, start);
+      const after = f.content.slice(end);
+      // Bloc à part (image, encadré) : une ligne vide avant et après, pour qu'il forme son propre paragraphe
+      const gap = (text, atStart) => {
+        if (!ownLine || !text) return '';
+        const edge = atStart ? text.match(/^\n*/)[0].length : text.match(/\n*$/)[0].length;
+        return '\n'.repeat(Math.max(0, 2 - edge));
+      };
+      const prefix = gap(before, false);
+      const suffix = after ? gap(after, true) : '\n';
+      const inserted = `${prefix}${text}${suffix}`;
+      requestAnimationFrame(() => {
+        if (!area) return;
+        area.focus();
+        const caret = start + prefix.length + text.length;
+        area.setSelectionRange(caret, caret);
+      });
+      return { ...f, content: before + inserted + after };
+    });
+  };
+
+  // Images envoyées une à une ; un repère « Envoi en cours » est remplacé par l'image une fois prête
+  const sendImages = async (files) => {
+    const images = [...files].filter((file) => file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name));
+    if (images.length === 0) return;
+    setUploadError('');
+    for (const file of images) {
+      uploadCount += 1;
+      const marker = `![Envoi en cours : ${file.name.replace(/[[\]]/g, '')} (${uploadCount})…]()`;
+      insertText(marker, { ownLine: true });
+      setUploading((n) => n + 1);
+      try {
+        const image = await uploadWikiImage(file);
+        setForm((f) => ({ ...f, content: f.content.replace(marker, image.markdown) }));
+      } catch (err) {
+        setForm((f) => ({ ...f, content: f.content.replace(`${marker}\n`, '').replace(marker, '') }));
+        setUploadError(errorMessage(err, `Impossible d'envoyer l'image « ${file.name} »`));
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+
+  const onPaste = (e) => {
+    const files = e.clipboardData?.files;
+    if (files?.length && [...files].some((f) => f.type.startsWith('image/'))) {
+      e.preventDefault();
+      sendImages(files);
+    }
+  };
+  const onDrop = (e) => {
+    setDragging(false);
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    sendImages(e.dataTransfer.files);
+  };
 
   useEffect(() => {
     const loadCategories = api.get('/wiki/categories').then(({ data }) => data.categories);
@@ -81,6 +159,10 @@ export default function WikiEditor() {
   const save = async (e) => {
     e?.preventDefault();
     if (busy) return;
+    if (uploading > 0) {
+      setError('Attends la fin de l’envoi des images avant d’enregistrer');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -185,18 +267,52 @@ export default function WikiEditor() {
         </div>
 
         {tab === 'write' ? (
-          <textarea
-            id="editor-panel-write"
-            role="tabpanel"
-            aria-labelledby="editor-tab-write"
-            className="editor-textarea"
-            value={form.content}
-            onChange={(e) => setForm({ ...form, content: e.target.value })}
-            rows={22}
-            maxLength={100000}
-            aria-label="Contenu de la page (Markdown)"
-            spellCheck
-          />
+          <div id="editor-panel-write" role="tabpanel" aria-labelledby="editor-tab-write" className="editor-write">
+            <div className="editor-toolbar" role="toolbar" aria-label="Insérer">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => fileInputRef.current?.click()}>
+                <span aria-hidden="true">🖼</span> Image
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.heic,.heif"
+                multiple
+                hidden
+                onChange={(e) => {
+                  sendImages(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              {CALLOUT_SNIPPETS.map(([icon, label, snippet]) => (
+                <button key={label} type="button" className="btn btn-outline btn-sm" onClick={() => insertText(snippet, { ownLine: true })} title={label}>
+                  <span aria-hidden="true">{icon}</span> {label.replace(/^Encadré « (.*) »$/, '$1')}
+                </button>
+              ))}
+              <span className="muted small editor-toolbar-hint" role="status">
+                {uploading > 0 ? `Envoi de ${uploading} image${uploading > 1 ? 's' : ''}…` : 'Glisse ou colle une image directement dans le texte'}
+              </span>
+            </div>
+            {uploadError && <div role="alert" className="alert alert-error">{uploadError}</div>}
+            <textarea
+              ref={textareaRef}
+              className={`editor-textarea${dragging ? ' is-dragging' : ''}`}
+              value={form.content}
+              onChange={(e) => setForm({ ...form, content: e.target.value })}
+              onPaste={onPaste}
+              onDragOver={(e) => {
+                if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+                  e.preventDefault();
+                  setDragging(true);
+                }
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+              rows={22}
+              maxLength={100000}
+              aria-label="Contenu de la page (Markdown)"
+              spellCheck
+            />
+          </div>
         ) : (
           <div className="editor-preview" id="editor-panel-preview" role="tabpanel" aria-labelledby="editor-tab-preview" tabIndex={0}>
             <Markdown source={form.content} />
@@ -216,7 +332,9 @@ export default function WikiEditor() {
                 <td><code>[texte](#mon-titre)</code><br /><code>[texte](/wiki/p/page#mon-titre)</code></td>
                 <td>Lien vers un titre de cette page ou d’une autre (« ## Mon titre » → #mon-titre, sans accents ; le « # » au survol d’un titre copie son lien)</td>
               </tr>
-              <tr><td><code>![légende](https://…/image.png)</code></td><td>Image (par lien)</td></tr>
+              <tr><td>Bouton <strong>🖼 Image</strong>, ou glisser / coller</td><td>Image envoyée sur Périclès (réduite, sans données GPS) ; le texte entre crochets devient sa légende</td></tr>
+              <tr><td><code>![légende](https://…/image.png)</code></td><td>Image d’un autre site (par lien)</td></tr>
+              <tr><td><code>&gt; [!INFO]</code> · <code>[!ASTUCE]</code> · <code>[!IMPORTANT]</code> · <code>[!ATTENTION]</code> · <code>[!DANGER]</code></td><td>Encadré coloré (titre personnalisé possible : <code>&gt; [!ASTUCE] Mon titre</code>)</td></tr>
               <tr><td><code>`code`</code> · <code>```</code> bloc <code>```</code></td><td>Code</td></tr>
               <tr><td><code>&gt; texte</code></td><td>Encadré / citation</td></tr>
               <tr><td><code>| A | B |</code> puis <code>|---|---|</code></td><td>Tableau</td></tr>

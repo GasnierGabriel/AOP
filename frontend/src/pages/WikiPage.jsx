@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import Markdown from '../components/Markdown';
 import { useConfirm } from '../components/ConfirmProvider';
-import { formatDate } from '../utils';
+import { formatDate, initials, readingMinutes, timeAgo } from '../utils';
+import { categoryColor } from '../wikiTheme';
 
 const formatDateTime = (value) =>
   new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -121,13 +122,29 @@ export default function WikiPage() {
         </Link>
       </nav>
 
-      <div className="page-header">
-        <div>
+      <header className="wiki-page-hero" style={{ '--cat': categoryColor(page.category.slug) }}>
+        <div className="wiki-page-hero-text">
+          <Link to={`/wiki/c/${page.category.slug}`} className="wiki-cat-chip">
+            {page.category.emoji} {page.category.name}
+          </Link>
           <h1>{page.title}</h1>
-          <p className="muted small">
-            Créée le {formatDate(page.createdAt)}
-            {page.createdBy && ` par ${page.createdBy.fullName}`} · modifiée le {formatDateTime(page.updatedAt)}
-            {page.updatedBy && ` par ${page.updatedBy.fullName}`}
+          <p className="wiki-page-meta">
+            {page.updatedBy && (
+              <span className="avatar wiki-avatar" aria-hidden="true">
+                {initials(page.updatedBy.fullName)}
+              </span>
+            )}
+            <span>
+              Modifiée <time dateTime={page.updatedAt} title={formatDateTime(page.updatedAt)}>{timeAgo(page.updatedAt)}</time>
+              {page.updatedBy && <> par <strong>{page.updatedBy.fullName}</strong></>}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{readingMinutes(page.content)} min de lecture</span>
+            <span aria-hidden="true" className="wiki-meta-extra">·</span>
+            <span className="wiki-meta-extra">
+              Créée le {formatDate(page.createdAt)}
+              {page.createdBy && ` par ${page.createdBy.fullName}`}
+            </span>
           </p>
         </div>
         <div className="wiki-header-actions">
@@ -139,11 +156,11 @@ export default function WikiPage() {
               Supprimer
             </button>
           )}
-          <Link to={`/wiki/p/${slug}/modifier`} className="btn btn-light">
+          <Link to={`/wiki/p/${slug}/modifier`} className="btn btn-primary btn-sm">
             ✎ Modifier
           </Link>
         </div>
-      </div>
+      </header>
 
       {actionError && <div role="alert" className="alert alert-error">{actionError}</div>}
 

@@ -1,7 +1,9 @@
 // Wiki de l'asso : tous les membres validés lisent, créent et modifient ; chaque version est conservée.
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const { query, pool } = require('../db');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
+const wikiImages = require('../wikiImages');
 
 const router = express.Router();
 router.use(authenticateToken, requireMember);
@@ -70,7 +72,7 @@ function formatPage(r, { withContent = false } = {}) {
     updatedBy: r.updated_by ? { id: r.updated_by, fullName: r.updated_by_name } : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-    ...(withContent ? { content: r.content } : { excerpt: excerpt(r.content) }),
+    ...(withContent ? { content: r.content } : { excerpt: excerpt(r.content), cover: wikiImages.firstImage(r.content) }),
   };
 }
 
@@ -177,6 +179,49 @@ router.delete('/categories/:id', requireBureau, async (req, res) => {
   const { rowCount } = await query('DELETE FROM wiki_categories WHERE id = $1', [id]);
   if (rowCount === 0) return res.status(404).json({ error: 'Catégorie introuvable' });
   res.status(204).end();
+});
+
+/* ---------- Images ---------- */
+
+// 60 images par quart d'heure et par membre au plus
+const imageUploadLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `wiki-image-${req.user.id}`,
+  handler: (req, res) => res.status(429).json({ error: "Trop d'images envoyées : réessaie dans quelques minutes." }),
+});
+
+// POST /api/wiki/images — corps : le fichier brut ; en-tête X-Filename (encodé URI) facultatif
+router.post(
+  '/images',
+  imageUploadLimit,
+  express.raw({ type: () => true, limit: wikiImages.MAX_INPUT_BYTES }),
+  async (req, res) => {
+    let filename = '';
+    try {
+      filename = decodeURIComponent(req.get('x-filename') || '');
+    } catch {
+      // nom mal encodé : ignoré
+    }
+    try {
+      const image = await wikiImages.saveImage(req.body, { filename, userId: req.user.id });
+      res.status(201).json({ image });
+    } catch (err) {
+      if (err instanceof wikiImages.ImageError) return res.status(400).json({ error: err.message });
+      console.error('Image du wiki refusée :', err.message);
+      res.status(400).json({ error: "Image illisible ou trop grande (20 Mo et 60 mégapixels au plus)" });
+    }
+  }
+);
+
+// GET /api/wiki/images/:id — image WebP (identifiant immuable : cache long côté navigateur)
+router.get('/images/:id', async (req, res) => {
+  const image = await wikiImages.getImage(req.params.id);
+  if (!image) return res.status(404).json({ error: 'Image introuvable' });
+  res.set({ 'Content-Type': image.mime_type, 'Cache-Control': 'private, max-age=31536000, immutable' });
+  res.send(image.data);
 });
 
 /* ---------- Pages ---------- */
