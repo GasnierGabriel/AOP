@@ -1,0 +1,10 @@
+# ERP seul sur un serveur, sans le Caddy « edge » du site vitrine : le service web publie lui-même 80/443
+# et obtient son certificat (SITE_ADDRESS = nom de domaine dans .env). Le réseau arece_public doit exister :
+#   docker network create arece_public
+#   docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env up -d --build
+services:
+  web:
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3 (QUIC)

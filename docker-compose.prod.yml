@@ -94,18 +94,20 @@ services:
     restart: unless-stopped
     logging: *logging
     environment:
-      # ':80' = HTTP sur l'IP ; mettre un nom de domaine (ex: erp.arece.eu) active le HTTPS automatique
+      # ':80' derrière l'edge de la vitrine (cas de la prod) ; un nom de domaine (ex: erp.arece.eu)
+      # active le HTTPS automatique, utile seulement en autonome (docker-compose.standalone.yml)
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
       # Ancienne adresse à rediriger vers PUBLIC_URL (ex: http://34.155.160.131) ; port interne inutilisé sinon
       REDIRECT_FROM: ${REDIRECT_FROM:-:8099}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp" # HTTP/3 (QUIC)
+    # Aucun port publié : le Caddy « edge » du site vitrine (dépôt arece-website) détient 80/443 (+ HTTP/3)
+    # sur l'hôte, gère les certificats et relaie erp.arece.eu vers web:80 par le réseau arece_public.
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      - arece_public
     depends_on:
       - backend
 
@@ -114,3 +116,9 @@ volumes:
   gallery_thumbs: # miniatures (recalculables depuis le Drive : hors sauvegardes)
   caddy_data:
   caddy_config:
+
+networks:
+  # Réseau partagé avec l'edge de la vitrine, créé une fois sur le serveur : docker network create arece_public
+  arece_public:
+    external: true
+    name: arece_public
