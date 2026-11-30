@@ -156,7 +156,7 @@ export default function Wiki() {
   }, [slug, search]);
 
   const newPageLink = `/wiki/nouveau${slug ? `?categorie=${slug}` : ''}`;
-  const recent = !slug && !search ? pages.slice(0, 9) : pages;
+  const recent = !slug && !search ? pages.slice(0, 8) : pages;
   const home = !slug && !search;
   const totalPages = categories.reduce((n, c) => n + (c.pageCount || 0), 0);
 

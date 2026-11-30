@@ -2487,6 +2487,8 @@ summary:focus-visible,
 .markdown a img { cursor: pointer; }
 .markdown-figure { margin: 1.6em 0; text-align: center; }
 .markdown-figure img { display: block; margin: 0 auto; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 15, 46, 0.18); }
+/* Photo en portrait : jamais plus haute que l'écran (largeur ajustée, proportions gardées) */
+.markdown img { max-height: 75vh; width: auto; }
 .markdown-figure figcaption { margin-top: 8px; font-size: 0.85rem; font-style: italic; color: var(--muted); }
 .markdown img.wiki-img.is-loading { background: #eef0f4; }
 @media (prefers-reduced-motion: no-preference) {
