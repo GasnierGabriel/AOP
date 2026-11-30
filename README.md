@@ -120,11 +120,22 @@ modifié la page pendant qu'on l'éditait, l'enregistrement est refusé au lieu 
 Suppression d'une page : son auteur ou le bureau. Recherche dans les titres et le contenu.
 Chaque titre a une **ancre** comme sur Wikipedia (« ## Règlement FSUK » → `#reglement-fsuk`, lien copiable via le
 « # » au survol), utilisable dans les liens (`[voir](#reglement-fsuk)`, `[budget](/wiki/p/tresorerie#budget)`) et
-dans une adresse partagée ; sommaire automatique en haut des pages d'au moins 3 titres.
+dans une adresse partagée ; sommaire automatique dès 3 titres (sur le côté et suivant la lecture sur grand écran).
+
+- **Images** : bouton « 🖼 Image » de l'éditeur, ou coller / glisser une image dans le texte. Converties en WebP
+  (2000 px au plus, redressées, sans métadonnées ni GPS ; HEIC accepté), stockées dans la base (table `wiki_images`,
+  donc dans les sauvegardes) et réservées aux membres connectés : la page les charge avec la session.
+  Dans le texte : `![légende](/api/wiki/images/<id>?w=…&h=…)` ; une image seule dans son paragraphe est affichée
+  comme une figure avec sa légende, et s'agrandit au clic.
+- **Encadrés** colorés : `> [!INFO]`, `[!ASTUCE]`, `[!IMPORTANT]`, `[!ATTENTION]`, `[!DANGER]` (équivalents GitHub
+  `[!NOTE]`, `[!TIP]`, `[!WARNING]`, `[!CAUTION]` acceptés), titre personnalisé possible sur la même ligne.
+- Accueil : catégories colorées, dernières pages en cartes avec leur première image en vignette.
 
 API : `GET /api/wiki/categories`, `POST` / `PATCH` / `DELETE /api/wiki/categories/:id` (bureau),
 `GET /api/wiki/pages?categorie=&q=&tri=`, `GET` / `PUT` / `DELETE /api/wiki/pages/:slug`,
-`POST /api/wiki/pages`, `GET /api/wiki/pages/:slug/revisions[/:id]`.
+`POST /api/wiki/pages`, `GET /api/wiki/pages/:slug/revisions[/:id]`,
+`POST /api/wiki/images` (fichier brut, en-tête `X-Filename`, 20 Mo et 60 envois par quart d'heure au plus),
+`GET /api/wiki/images/:id`.
 
 ### Sponsoring
 
