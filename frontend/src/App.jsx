@@ -56,7 +56,7 @@ function PageBoundary({ children }) {
   return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
 }
 
-// Logo officiel (blanc sur fond transparent), servi par l'ERP lui-même (dimensions connues : pas de saut de mise en page)
+// Logo officiel (blanc sur fond transparent), servi par Périclès lui-même (dimensions connues : pas de saut de mise en page)
 const LOGO_URL = '/logo-arece.png';
 const LOGO_SIZE = { width: 441, height: 268 };
 

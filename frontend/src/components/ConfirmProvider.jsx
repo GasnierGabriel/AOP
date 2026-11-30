@@ -3,7 +3,7 @@ import Modal from './Modal';
 
 const ConfirmContext = createContext(null);
 
-// Demande de confirmation dans une vraie fenêtre de l'ERP (au lieu de window.confirm) :
+// Demande de confirmation dans une vraie fenêtre de Périclès (au lieu de window.confirm) :
 // const confirm = useConfirm();  if (!(await confirm('Supprimer ?', { confirmLabel: 'Supprimer', danger: true }))) return;
 // Le focus part sur « Annuler » : un Entrée réflexe ne déclenche pas l'action.
 export function ConfirmProvider({ children }) {

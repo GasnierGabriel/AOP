@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS oauth_clients (
   metadata   JSONB NOT NULL,          -- informations du client telles qu'enregistrées (nom, redirect_uris…)
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
--- Demandes d'autorisation en attente de l'accord du membre (page « Autoriser » de l'ERP)
+-- Demandes d'autorisation en attente de l'accord du membre (page « Autoriser » de Périclès)
 CREATE TABLE IF NOT EXISTS oauth_requests (
   id         VARCHAR(64) PRIMARY KEY,
   client_id  VARCHAR(100) NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS user_tags (
 );
 CREATE INDEX IF NOT EXISTS user_tags_tag_id_idx ON user_tags (tag_id);
 
--- ERP Sponsoring : suivi des partenaires (accès : bureau ou tag « Sponsoring »)
+-- Sponsoring : suivi des partenaires (accès : bureau ou tag « Sponsoring »)
 DO $$ BEGIN
   CREATE TYPE sponsor_status AS ENUM ('to_contact', 'contacted', 'negotiation', 'signed', 'declined');
 EXCEPTION WHEN duplicate_object THEN NULL;
@@ -358,7 +358,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_status_idx ON tasks (status, position);
 
--- Responsables : un membre de l'ERP, ou un nom saisi à la main (personne sans compte)
+-- Responsables : un membre de Périclès, ou un nom saisi à la main (personne sans compte)
 CREATE TABLE IF NOT EXISTS task_assignees (
   id       SERIAL PRIMARY KEY,
   task_id  INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,

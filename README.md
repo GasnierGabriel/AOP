@@ -16,9 +16,10 @@ docker-compose exec backend npm run migrate
 - Backend : http://localhost:3000 (santé : `/api/health`)
 - DB : localhost:5432
 
-Production : **https://erp.arece.eu** (`docker-compose.prod.yml`). Sur le serveur, le Caddy « edge »
+Production : **https://pericles.arece.eu** (`docker-compose.prod.yml`) ; l'ancienne adresse
+`erp.arece.eu` redirige (301) vers la nouvelle. Sur le serveur, le Caddy « edge »
 du site vitrine (dépôt arece-website) détient les ports 80/443, gère les certificats et HTTP/3, et relaie
-`erp.arece.eu` vers le service `web` de Périclès par le réseau Docker partagé `arece_public`
+`pericles.arece.eu` vers le service `web` de Périclès par le réseau Docker partagé `arece_public`
 (à créer une fois : `docker network create arece_public`). Périclès ne publie donc aucun port et
 tourne avec `SITE_ADDRESS=:80`.
 
@@ -89,7 +90,7 @@ Configuration (`.env`) : `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MA
   Google Workspace → Gmail → Routage → *Service de relais SMTP* : expéditeurs « uniquement les adresses de
   mes domaines », authentification « uniquement les adresses IP spécifiées » (IP du serveur), TLS obligatoire.
   Puis `SMTP_HOST=smtp-relay.gmail.com`, `SMTP_PORT=587`, `SMTP_USER`/`SMTP_PASS` vides.
-- **Compte + mot de passe d'application** : `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=erp@arece.eu`,
+- **Compte + mot de passe d'application** : `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=pericles@arece.eu`,
   `SMTP_PASS=<mot de passe d'application>` (validation en deux étapes requise sur ce compte).
 
 Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.google.com ~all`), DKIM
@@ -105,10 +106,17 @@ Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.goog
   fait dans Périclès (`/autoriser-assistant`) par le membre connecté. Jetons d'accès 1 h, renouvellement 30 jours
   (rotation), tous stockés hachés. Pour les outils sans OAuth : **jetons personnels** (1 an) créés dans
   *Informations de connexion → Assistants IA*, où l'on peut aussi déconnecter un assistant.
+- **Changement d'adresse** (erp.arece.eu → pericles.arece.eu) : les assistants connectés avant le changement ont
+  mémorisé `https://erp.arece.eu/mcp` et les routes OAuth de cette adresse. Tant que `LEGACY_PUBLIC_URLS=https://erp.arece.eu`
+  est défini et que l'edge relaie (au lieu de rediriger) `/mcp`, `/authorize`, `/token`, `/register`, `/revoke` et
+  `/.well-known/oauth-*` de erp.arece.eu, ils continuent sans reconnexion : chaque requête reçoit les métadonnées OAuth
+  (émetteur, ressource) de l'hôte appelé (`backend/src/mcp/origins.js`). Les nouvelles connexions utilisent `PUBLIC_URL`.
+  Fin de transition : retirer la variable et le relais ; les membres remplacent alors l'adresse du connecteur par
+  `https://pericles.arece.eu/mcp` (les jetons personnels restent valables, seule l'adresse change).
 - **Droits** : l'assistant agit avec les droits du membre. Les jetons d'assistant ne sont acceptés que sur
   `/api/tasks`, `/api/wiki`, `/api/sponsoring`, `/api/auth/me` et, en lecture seule, `/api/gallery/albums|photos`. Seule suppression permise : une tâche
   (`DELETE /api/tasks/:id`, par son auteur ou le bureau) ; commentaires, wiki et sponsoring ne se suppriment que dans Périclès.
-- **Outils** : `erp_reference`, `taches_lister`, `tache_details`, `tache_creer`, `tache_modifier`, `tache_commenter`, `tache_supprimer` (id + titre exact, définitif),
+- **Outils** : `pericles_reference`, `taches_lister`, `tache_details`, `tache_creer`, `tache_modifier`, `tache_commenter`, `tache_supprimer` (id + titre exact, définitif),
   `wiki_chercher`, `wiki_lire`, `wiki_creer_page`, `wiki_modifier_page` (remplacements ciblés, ajout en fin ou
   contenu complet, protégé contre l'écrasement d'une modification concurrente ; refusé s'il ferait disparaître une image,
   sauf `retirer_images`), `wiki_historique`, pour les membres ayant accès à la galerie : `galerie_chercher` (albums par

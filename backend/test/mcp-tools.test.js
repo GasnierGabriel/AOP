@@ -21,7 +21,7 @@ test('chemin lisible des albums, sans le dossier racine du Drive', () => {
 test('images du wiki repérées dans le Markdown, liens externes ignorés', () => {
   const a = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const b = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-  const md = `Intro\n\n![Châssis 2026](/api/wiki/images/${a}?w=1600&h=900)\n\ntexte ![](https://erp.arece.eu/api/wiki/images/${b.toUpperCase()})\n\n![Logo](https://exemple.fr/logo.png)`;
+  const md = `Intro\n\n![Châssis 2026](/api/wiki/images/${a}?w=1600&h=900)\n\ntexte ![](https://pericles.arece.eu/api/wiki/images/${b.toUpperCase()})\n\n![Logo](https://exemple.fr/logo.png)`;
   const found = wikiImages(md);
   assert.deepEqual(found.map((i) => i.id), [a, b]);
   assert.equal(found[0].legende, 'Châssis 2026');

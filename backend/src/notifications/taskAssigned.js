@@ -1,5 +1,5 @@
 // Mail « une tâche t'a été assignée » : envoyé à chaque membre actif ajouté comme responsable d'une tâche
-// (création ou modification, depuis l'ERP ou un assistant IA), sauf s'il s'est assigné lui-même.
+// (création ou modification, depuis Périclès ou un assistant IA), sauf s'il s'est assigné lui-même.
 // Rien aux alumni, membres d'honneur ni comptes non validés. Désactivable par chaque membre.
 const { query } = require('../db');
 const mailer = require('../mailer');

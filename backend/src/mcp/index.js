@@ -14,43 +14,60 @@ const { authenticateToken, requireMember, userColumns, canViewGallery } = requir
 const { hasSponsoringAccess } = require('../sponsoring');
 const oauth = require('./oauth');
 const { buildServer } = require('./tools');
+const { protectedResourceMetadata } = require('./origins');
+
+const RESOURCE_NAME = 'Périclès (ARECE)';
+
+// Métadonnées OAuth et contrôle du jeton propres à une adresse publique (principale ou ancienne)
+function siteFor(base) {
+  const mcpUrl = `${base}/mcp`;
+  return {
+    // L'émetteur (issuer) doit être exactement l'adresse sous laquelle les métadonnées sont publiées, sans « / »
+    // final (le SDK en ajoute un), et identique au paramètre iss renvoyé après l'autorisation. Claude refuse
+    // la connexion sinon. Points d'accès (/authorize, /token…) sur cette même adresse.
+    authServerMetadata: {
+      ...createOAuthMetadata({
+        provider: oauth.provider,
+        issuerUrl: new URL(base),
+        serviceDocumentationUrl: new URL(`${oauth.PUBLIC_URL}/connexion`),
+        scopesSupported: [oauth.SCOPE],
+      }),
+      issuer: base,
+      authorization_response_iss_parameter_supported: true,
+    },
+    resourceMetadata: protectedResourceMetadata(base, { primary: oauth.PUBLIC_URL, scope: oauth.SCOPE, name: RESOURCE_NAME }),
+    // En cas de refus (401), l'en-tête WWW-Authenticate renvoie aux métadonnées de la même adresse
+    bearer: requireBearerAuth({
+      verifier: oauth.provider,
+      resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL(mcpUrl)),
+    }),
+  };
+}
 
 // Routes OAuth standard + point d'entrée /mcp (à monter avant les autres middlewares de l'API)
 function mountMcp(app) {
-  // Métadonnées OAuth publiées par nos soins, avant celles du SDK : l'émetteur (issuer) doit être exactement
-  // l'adresse sous laquelle elles sont publiées, sans « / » final (le SDK en ajoute un), et identique au
-  // paramètre iss renvoyé après l'autorisation. Claude refuse la connexion sinon.
+  // Adresse principale (PUBLIC_URL) et anciennes adresses encore relayées (LEGACY_PUBLIC_URLS) : chaque
+  // requête reçoit les métadonnées de l'hôte appelé, pour que les assistants connectés à l'ancienne adresse
+  // continuent sans reconnexion (appels /mcp et renouvellement du jeton).
+  const sites = new Map(oauth.ORIGINS.all.map((base) => [base, siteFor(base)]));
+  const site = (req) => sites.get(oauth.ORIGINS.forRequest(req));
+  if (oauth.ORIGINS.legacy.length) console.log(`🔁 MCP : anciennes adresses encore servies : ${oauth.ORIGINS.legacy.join(', ')}`);
+
+  // Métadonnées publiées par nos soins, avant celles du SDK (qui ne connaissent que l'adresse principale)
   const metadataCors = cors({ origin: '*' });
-  const authServerMetadata = {
-    ...createOAuthMetadata({
-      provider: oauth.provider,
-      issuerUrl: new URL(oauth.PUBLIC_URL),
-      serviceDocumentationUrl: new URL(`${oauth.PUBLIC_URL}/connexion`),
-      scopesSupported: [oauth.SCOPE],
-    }),
-    issuer: oauth.PUBLIC_URL,
-    authorization_response_iss_parameter_supported: true,
-  };
-  const resourceMetadata = {
-    resource: oauth.MCP_URL,
-    authorization_servers: [oauth.PUBLIC_URL],
-    scopes_supported: [oauth.SCOPE],
-    bearer_methods_supported: ['header'],
-    resource_name: 'Périclès (ARECE)',
-    resource_documentation: `${oauth.PUBLIC_URL}/connexion`,
-  };
   app.options(['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], metadataCors);
-  app.get('/.well-known/oauth-authorization-server', metadataCors, (req, res) => res.json(authServerMetadata));
+  app.get('/.well-known/oauth-authorization-server', metadataCors, (req, res) => res.json(site(req).authServerMetadata));
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], metadataCors, (req, res) =>
-    res.json(resourceMetadata)
+    res.json(site(req).resourceMetadata)
   );
 
+  // /authorize, /token, /register, /revoke : mêmes traitements quelle que soit l'adresse appelée
   app.use(
     mcpAuthRouter({
       provider: oauth.provider,
       issuerUrl: new URL(oauth.PUBLIC_URL),
       resourceServerUrl: new URL(oauth.MCP_URL),
-      resourceName: 'Périclès (ARECE)',
+      resourceName: RESOURCE_NAME,
       serviceDocumentationUrl: new URL(`${oauth.PUBLIC_URL}/connexion`),
       scopesSupported: [oauth.SCOPE],
       // Les assistants appellent depuis leurs serveurs : beaucoup de membres derrière une même IP
@@ -60,10 +77,7 @@ function mountMcp(app) {
     })
   );
 
-  const bearer = requireBearerAuth({
-    verifier: oauth.provider,
-    resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL(oauth.MCP_URL)),
-  });
+  const bearer = (req, res, next) => site(req).bearer(req, res, next);
   const mcpCors = cors({ origin: '*', exposedHeaders: ['WWW-Authenticate', 'Mcp-Session-Id'] });
 
   app.options('/mcp', mcpCors);
@@ -96,7 +110,7 @@ function mountMcp(app) {
   app.delete('/mcp', mcpCors, notAllowed);
 }
 
-/* ---------- API de l'ERP : page « Autoriser » et gestion des accès (membre connecté) ---------- */
+/* ---------- API de Périclès : page « Autoriser » et gestion des accès (membre connecté) ---------- */
 
 const router = express.Router();
 router.use(authenticateToken, requireMember);

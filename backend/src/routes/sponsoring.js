@@ -1,4 +1,4 @@
-// ERP Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
+// Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
 const express = require('express');
 const { query, pool } = require('../db');
 const { authenticateToken } = require('../auth');

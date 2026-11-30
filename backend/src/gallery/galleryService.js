@@ -1,5 +1,5 @@
 // Lecture de la galerie (albums, photos, état de synchro). Toute la logique est ici et non dans les routes,
-// pour être réutilisée telle quelle par un futur outil MCP (galerie_chercher) ou par l'envoi de photos depuis l'ERP.
+// pour être réutilisée telle quelle par un futur outil MCP (galerie_chercher) ou par l'envoi de photos depuis Périclès.
 // viewer = { id, canManage } : les liens d'images sont signés pour ce membre ; liens Drive réservés au bureau.
 const { query } = require('../db');
 const config = require('./config');

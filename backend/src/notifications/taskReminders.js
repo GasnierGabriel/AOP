@@ -1,4 +1,4 @@
-// Relance quotidienne par mail : chaque responsable (membre actif de l'ERP) reçoit un récapitulatif de ses tâches
+// Relance quotidienne par mail : chaque responsable (membre actif de Périclès) reçoit un récapitulatif de ses tâches
 // « À faire » dont l'échéance est dépassée. Un seul mail par personne et par jour (table notification_log).
 // Rien aux alumni, membres d'honneur ni comptes non validés. Désactivable par chaque membre.
 // Planifié par ./scheduler.js.
