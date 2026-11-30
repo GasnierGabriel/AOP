@@ -95,8 +95,8 @@ export default function AssistantsSection() {
       <h2>Assistants IA (MCP)</h2>
       <p className="muted">
         Connecte Claude, ChatGPT ou Gemini à Périclès pour consulter et mettre à jour les tâches,
-        le wiki et, si tu y as accès, le sponsoring, en langage naturel. L'assistant agit avec tes droits et ne peut rien
-        supprimer.
+        le wiki et, si tu y as accès, le sponsoring, en langage naturel. L'assistant agit avec tes droits ; la seule
+        suppression qu'il peut faire est celle d'une tâche (si tu en es l'auteur ou membre du bureau), après ta confirmation.
       </p>
 
       <div className="mcp-url">

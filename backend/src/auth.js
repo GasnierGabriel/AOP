@@ -78,9 +78,11 @@ async function revokeToken(token) {
   await query('DELETE FROM auth_tokens WHERE token = $1', [hashToken(token)]);
 }
 
-/* Jetons des assistants IA (MCP) : accès limité aux Tâches et au Sponsoring, sans suppression */
+/* Jetons des assistants IA (MCP) : accès limité aux Tâches, au Wiki et au Sponsoring.
+   Seule suppression permise : une tâche du Kanban (avec les mêmes droits que dans l'interface : son auteur ou le bureau). */
 const MCP_TOKEN_PREFIX = 'erpmcp_';
 const MCP_ALLOWED_PATHS = [/^\/api\/tasks(\/|\?|$)/, /^\/api\/sponsoring(\/|\?|$)/, /^\/api\/wiki(\/|\?|$)/, /^\/api\/auth\/me(\?|$)/];
+const MCP_ALLOWED_DELETES = [/^\/api\/tasks\/\d+(\?|$)/];
 
 // Jeton d'accès OAuth ou jeton personnel encore valable (null sinon)
 async function findMcpToken(token) {
@@ -95,8 +97,14 @@ async function findMcpToken(token) {
 }
 
 async function authenticateMcpToken(req, res, next, token) {
-  if (req.method === 'DELETE' || !MCP_ALLOWED_PATHS.some((re) => re.test(req.originalUrl))) {
-    return res.status(403).json({ error: "Action non autorisée pour un assistant IA (lecture et modification des tâches, du wiki et du sponsoring uniquement, sans suppression)" });
+  const allowed =
+    req.method === 'DELETE'
+      ? MCP_ALLOWED_DELETES.some((re) => re.test(req.originalUrl))
+      : MCP_ALLOWED_PATHS.some((re) => re.test(req.originalUrl));
+  if (!allowed) {
+    return res.status(403).json({
+      error: 'Action non autorisée pour un assistant IA (tâches, wiki et sponsoring uniquement ; seule suppression possible : une tâche)',
+    });
   }
   const found = await findMcpToken(token);
   if (!found) return res.status(401).json({ error: 'Jeton invalide, expiré ou révoqué' });

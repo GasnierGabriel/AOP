@@ -1,5 +1,5 @@
 // Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de l'ERP avec le jeton du membre :
-// mêmes droits, mêmes validations que dans l'interface. Aucune suppression possible.
+// mêmes droits, mêmes validations que dans l'interface. Seule suppression possible : une tâche (tache_supprimer).
 const { z } = require('zod');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 
@@ -153,7 +153,10 @@ function buildServer({ token, me }) {
         'Tâches : Kanban de l’asso (À faire / En cours / Fait), avec pôle, priorité, échéance, responsables et commentaires. ' +
           'Wiki : documentation de l’asso, pages Markdown (diagrammes Mermaid acceptés dans des blocs ```mermaid) rangées par catégorie, avec historique des versions ; lis une page avant de la modifier et préfère des remplacements ciblés. ' +
         (me.canSponsoring ? 'Sponsoring : suivi des partenaires (statut, rang, contacts, contreparties promises). ' : '') +
-        "Aucune suppression n'est possible depuis l'assistant : elle se fait dans Périclès (https://erp.arece.eu). " +
+        'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
+        'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
+        'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
+        "Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (https://erp.arece.eu). " +
         'Appelle erp_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
@@ -339,6 +342,33 @@ function buildServer({ token, me }) {
     handler(async ({ id, texte }) => {
       const { comment } = await call('POST', `/tasks/${id}/comments`, { body: texte });
       return { commentaire_ajoute: { id: comment.id, date: comment.createdAt } };
+    })
+  );
+
+  server.registerTool(
+    'tache_supprimer',
+    {
+      title: 'Supprimer une tâche',
+      description:
+        'Supprime DÉFINITIVEMENT une tâche du Kanban, avec ses commentaires (aucune corbeille). ' +
+        'Réservé à l’auteur de la tâche et au bureau. Demande d’abord la confirmation explicite du membre. ' +
+        'Le titre exact de la tâche est exigé en plus de son id, pour ne jamais supprimer la mauvaise.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        titre: z.string().min(1).max(300).describe('Titre exact de la tâche à supprimer (vérification)'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    handler(async ({ id, titre }) => {
+      const { tasks } = await loadTasks();
+      const t = tasks.find((x) => x.id === id);
+      if (!t) throw new ToolError(`Tâche ${id} introuvable (déjà supprimée ?)`);
+      if (norm(titre) !== norm(t.title)) {
+        throw new ToolError(`Rien n'a été supprimé : la tâche ${id} s'appelle « ${t.title} », pas « ${titre} ». Vérifie avec le membre.`);
+      }
+      if (!t.canDelete) throw new ToolError(`Seuls l'auteur de la tâche (${t.createdBy?.fullName || 'inconnu'}) et le bureau peuvent la supprimer`);
+      await call('DELETE', `/tasks/${id}`);
+      return { supprimee: { id, titre: t.title, statut: TASK_STATUS[t.status] } };
     })
   );
 
