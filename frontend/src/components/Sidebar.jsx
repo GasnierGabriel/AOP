@@ -47,7 +47,7 @@ export const NAV_SECTIONS = [
     title: 'Mon compte',
     items: [
       { to: '/profile', label: 'Mon profil', icon: 'user' },
-      { to: '/connexion', label: 'Informations de connexion', icon: 'key' },
+      { to: '/connexion', label: 'Connexion', icon: 'key' }, // page « Informations de connexion » (mot de passe, assistants IA)
     ],
   },
 ];
@@ -160,7 +160,7 @@ export default function Sidebar({ session, collapsed, onToggleCollapsed, open })
               </p>
               <ul aria-labelledby={titleId}>
                 {section.items.map((item) => {
-                  const badge = item.badge?.(rights);
+                  const badge = item.badge?.(rights) || null; // compteur à 0 : pas de badge (et pas de « 0 » affiché)
                   return (
                     <li key={item.to}>
                       <NavLink
