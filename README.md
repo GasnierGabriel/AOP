@@ -16,9 +16,15 @@ docker-compose exec backend npm run migrate
 - Backend : http://localhost:3000 (santé : `/api/health`)
 - DB : localhost:5432
 
-Production : **https://erp.arece.eu** (`docker-compose.prod.yml`). Caddy obtient et renouvelle
-seul le certificat Let's Encrypt dès que `SITE_ADDRESS` est un nom de domaine pointant vers le
-serveur ; `REDIRECT_FROM=http://<ip>` redirige l'ancienne adresse vers `PUBLIC_URL`.
+Production : **https://erp.arece.eu** (`docker-compose.prod.yml`). Sur le serveur, le Caddy « edge »
+du site vitrine (dépôt arece-website) détient les ports 80/443, gère les certificats et HTTP/3, et relaie
+`erp.arece.eu` vers le service `web` de Périclès par le réseau Docker partagé `arece_public`
+(à créer une fois : `docker network create arece_public`). Périclès ne publie donc aucun port et
+tourne avec `SITE_ADDRESS=:80`.
+
+Sans la vitrine, ajouter `-f docker-compose.standalone.yml` : le service `web` publie alors lui-même
+80/443, et Caddy obtient le certificat Let's Encrypt dès que `SITE_ADDRESS` est un nom de domaine
+pointant vers le serveur ; `REDIRECT_FROM=http://<ip>` redirige l'ancienne adresse vers `PUBLIC_URL`.
 
 ### Premier membre du bureau
 
