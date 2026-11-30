@@ -32,12 +32,13 @@ test('petite image : jamais agrandie ; GIF animé : reste animé', { skip }, asy
   const converted = await convert(small, 'schema.png');
   assert.deepEqual([converted.width, converted.height], [320, 200]);
 
-  const frame = (color) => sharp({ create: { width: 50, height: 40, channels: 3, background: color } }).raw().toBuffer();
-  const frames = Buffer.concat([await frame('#ff0000'), await frame('#00ff00')]);
-  const gif = await sharp(frames, { raw: { width: 50, height: 80, channels: 3 } }).gif({ loop: 0 }).toBuffer();
-  const pages = (await sharp(gif).metadata()).pages;
+  const frame = (color) => sharp({ create: { width: 50, height: 40, channels: 3, background: color } }).png().toBuffer();
+  const gif = await sharp([await frame('#ff0000'), await frame('#00ff00')], { join: { animated: true } }).gif({ loop: 0 }).toBuffer();
+  assert.equal((await sharp(gif).metadata()).pages, 2);
   const animated = await convert(gif, 'anim.gif');
-  assert.equal((await sharp(animated.data).metadata()).pages, pages);
+  const meta = await sharp(animated.data).metadata();
+  assert.equal(meta.pages, 2); // toujours animé
+  assert.deepEqual([animated.width, animated.height], [50, 40]); // dimensions d'une image, pas de la pile
 });
 
 test('fichier qui n’est pas une image : refusé proprement', { skip }, async () => {
