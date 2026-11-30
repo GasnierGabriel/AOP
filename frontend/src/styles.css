@@ -209,11 +209,9 @@ a:hover {
 .navbar-inner {
   display: flex;
   align-items: center;
-  gap: 32px;
-  max-width: 1200px;
+  gap: 20px;
   height: 65px;
-  margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 20px;
 }
 .navbar-brand {
   display: flex;
@@ -236,41 +234,12 @@ a:hover {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.navbar-links {
-  display: flex;
-  align-self: stretch;
-  gap: 8px;
-  flex: 1;
-}
-.navbar-links a {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 0.82rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  transition: color 0.2s;
-}
-.navbar-links a:hover { color: var(--white); text-decoration: none; }
-.navbar-links a.active { color: var(--white); }
-.navbar-links a.active::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 14px;
-  height: 2px;
-  background: var(--red);
-}
 .navbar-user {
   display: flex;
   align-items: center;
   gap: 14px;
   min-width: 0; /* le nom rétrécit (avec « … ») plutôt que de faire déborder la barre */
+  margin-left: auto;
 }
 /* Nom très long : coupé avec « … » (complet dans l'infobulle et sur la page Informations de connexion) */
 .navbar-name {
@@ -282,44 +251,168 @@ a:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Lien « nom → Informations de connexion » du menu ☰ : inutile quand le nom est affiché dans la barre */
-.navbar-links .nav-account { display: none; }
-/* Tablette et mobile : bouton ☰ puis liens en pleine largeur sous la barre ; le nom passe dans le menu
-   (même seuil pour les deux : le nom n'est jamais masqué sans être repris dans le menu).
-   80em : en dessous, logo + « Périclès » + rubriques du bureau + nom ne tiennent plus sur une ligne */
-@media (max-width: 80em) {
-  .navbar-name { display: none; }
-  .navbar-inner { gap: 16px; }
-  .menu-open .navbar-links .nav-account {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    margin-top: 6px;
-    border-top: 1px solid var(--border);
-    padding-top: 16px;
-  }
-  .nav-account-name { color: var(--white); white-space: normal; text-transform: none; letter-spacing: normal; font-size: 0.95rem; font-weight: 600; }
-  .nav-account-hint { font-size: 0.72rem; }
+
+/* Cadre des pages connectées : barre latérale + contenu */
+.app-shell {
+  --sidebar-width: 236px;
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+}
+.app-shell.nav-collapsed { --sidebar-width: 68px; }
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0; /* les tableaux larges défilent dans la page au lieu d'élargir la mise en page */
+}
+.app-main > .container { flex: 1; }
+
+/* Barre latérale : collée sous la barre du haut, défile seule si elle est plus haute que l'écran */
+.sidebar {
+  position: sticky;
+  top: var(--navbar-height);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--sidebar-width);
+  height: calc(100vh - var(--navbar-height));
+  height: calc(100dvh - var(--navbar-height));
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+  transition: width 0.2s ease;
+}
+.sidebar-nav { padding: 14px 0 8px; }
+.sidebar-section + .sidebar-section { margin-top: 14px; }
+.sidebar-title {
+  margin: 0 0 4px;
+  padding: 0 22px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sidebar ul { margin: 0; padding: 0; list-style: none; }
+.sidebar-nav a,
+.sidebar-collapse {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 1px 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.sidebar-nav a:hover,
+.sidebar-collapse:hover { background: var(--hover); color: var(--white); text-decoration: none; }
+.sidebar-nav a.active { background: rgba(255, 255, 255, 0.1); color: var(--white); font-weight: 600; }
+/* Repère rouge de la page en cours, comme le filet de la charte */
+.sidebar-nav a.active::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--red);
+}
+.nav-icon { flex-shrink: 0; }
+.sidebar-label { overflow: hidden; text-overflow: ellipsis; }
+.sidebar-nav .nav-badge { margin-left: auto; }
+.sidebar-collapse {
+  width: calc(100% - 20px);
+  margin-top: auto;
+  margin-bottom: 12px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.sidebar-collapse .nav-icon { transition: transform 0.2s ease; }
+
+/* Menu réduit : icônes seules (libellés gardés pour les lecteurs d'écran, infobulle au survol) */
+.nav-collapsed .sidebar-title {
+  height: 1px;
+  margin: 0 18px 8px;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+  color: transparent;
+}
+.nav-collapsed .sidebar-section + .sidebar-section { margin-top: 8px; }
+.nav-collapsed .sidebar-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.nav-collapsed .sidebar-nav a,
+.nav-collapsed .sidebar-collapse { justify-content: center; padding: 10px 0; }
+.nav-collapsed .sidebar-nav .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 0.6rem;
+}
+.nav-collapsed .sidebar-collapse .nav-icon { transform: rotate(180deg); }
+
+/* Ordinateur : pas de bouton ☰ ; tablette et mobile : la barre latérale devient un tiroir */
+@media (max-width: 64em) {
   .navbar .menu-toggle { display: grid; } /* plus spécifique que la règle de base (display: none) */
-  .navbar-user { margin-left: auto; }
-  .navbar-links {
-    display: none;
-    position: absolute;
-    top: 65px; /* sous la barre, au-dessus du filet */
+  .navbar-inner { gap: 14px; }
+  .app-shell,
+  .app-shell.nav-collapsed { --sidebar-width: min(300px, 85vw); }
+  .sidebar {
+    position: fixed;
+    top: var(--navbar-height);
+    bottom: 0;
     left: 0;
-    right: 0;
-    flex-direction: column;
-    gap: 0;
-    padding: 6px 0 10px;
+    z-index: 19;
+    height: auto;
+    border-right: 2px solid var(--red);
     background: var(--navy);
-    border-bottom: 2px solid var(--red);
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: 12px 0 24px rgba(0, 0, 0, 0.4);
+    transform: translateX(-105%);
+    visibility: hidden; /* fermé : hors de l'ordre de tabulation */
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
   }
-  .menu-open .navbar-links { display: flex; }
-  .navbar-links a { padding: 14px 20px; font-size: 0.85rem; }
-  .navbar-links a.active { background: rgba(255, 255, 255, 0.06); }
-  .navbar-links a.active::after { left: 0; right: auto; top: 10px; bottom: 10px; width: 3px; height: auto; }
+  .sidebar[data-open] { transform: none; visibility: visible; transition: transform 0.22s ease; }
+  .sidebar-collapse { display: none; }
+  /* Le mode réduit ne s'applique pas au tiroir */
+  .nav-collapsed .sidebar-title { height: auto; margin: 0 0 4px; padding: 0 22px; background: none; color: rgba(255, 255, 255, 0.5); }
+  .nav-collapsed .sidebar-section + .sidebar-section { margin-top: 14px; }
+  .nav-collapsed .sidebar-label { position: static; width: auto; height: auto; clip-path: none; }
+  .nav-collapsed .sidebar-nav a { justify-content: flex-start; padding: 9px 12px; }
+  .nav-collapsed .sidebar-nav .nav-badge { position: static; margin-left: auto; }
+  .nav-backdrop {
+    position: fixed;
+    inset: var(--navbar-height) 0 0 0;
+    z-index: 18;
+    background: rgba(0, 8, 24, 0.55);
+  }
+  :root:has(.nav-open) { overflow: hidden; } /* la page ne défile pas derrière le tiroir */
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar[data-open], .sidebar-collapse .nav-icon { transition: none; }
 }
 
 .label-short { display: none; }
@@ -1781,7 +1874,8 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 .emoji-option:focus-visible,
 .tag-add:focus-visible,
 .tag-dot-btn:focus-visible,
-.navbar-links a:focus-visible {
+.sidebar-nav a:focus-visible,
+.sidebar-collapse:focus-visible {
   outline: 2px solid var(--red);
   outline-offset: 2px;
 }
@@ -2421,7 +2515,7 @@ summary:focus-visible,
 /* Lecture : colonne de texte confortable, sommaire à côté sur grand écran */
 .wiki-content { padding: 32px clamp(20px, 4vw, 48px); }
 .wiki-content .markdown { font-size: 1rem; line-height: 1.78; max-width: 46rem; }
-@media (min-width: 68.75em) {
+@media (min-width: 80em) {
   .markdown-with-toc { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 40px; align-items: start; }
   .markdown-with-toc > .markdown { grid-column: 1; grid-row: 1; }
   .markdown-with-toc > .markdown-toc {
