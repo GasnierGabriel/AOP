@@ -1,5 +1,6 @@
 // Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de l'ERP avec le jeton du membre :
 // mêmes droits, mêmes validations que dans l'interface. Seule suppression possible : une tâche (tache_supprimer).
+// Galerie en lecture seule, avec miniatures renvoyées comme images MCP pour que l'assistant les voie.
 const { z } = require('zod');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 
@@ -22,8 +23,14 @@ const norm = (s) =>
 
 class ToolError extends Error {}
 
-// Résultat d'un outil : texte JSON lisible par le modèle
-const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 1) }] });
+// Résultat d'un outil : texte JSON lisible par le modèle, suivi éventuellement d'images (légende puis image)
+const IMAGES = Symbol('images');
+const json = (data) => ({ type: 'text', text: JSON.stringify(data, null, 1) });
+const ok = (data) =>
+  data && data[IMAGES]
+    ? { content: [json(data.data), ...data[IMAGES].flatMap(({ label, image }) => [{ type: 'text', text: label }, image])] }
+    : { content: [json(data)] };
+const withImages = (data, images) => ({ data, [IMAGES]: images.filter((i) => i.image) });
 const fail = (message) => ({ content: [{ type: 'text', text: message }], isError: true });
 
 function client(token) {
@@ -118,6 +125,11 @@ function wikiSections(content) {
   return sections;
 }
 
+// Images du wiki dans le Markdown : ![légende](/api/wiki/images/<uuid>?w=…&h=…), envoyées depuis l'éditeur de Périclès
+const WIKI_IMAGE_MD_RE = /!\[([^\]]*)\]\(((?:https?:\/\/[^/\s)]+)?\/api\/wiki\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^)\s]*)\)/gi;
+const wikiImages = (content) =>
+  [...String(content || '').matchAll(WIKI_IMAGE_MD_RE)].map((m) => ({ id: m[3].toLowerCase(), legende: m[1], markdown: m[0] }));
+
 const sponsorView = (s) => ({
   id: s.id,
   nom: s.name,
@@ -152,7 +164,15 @@ function buildServer({ token, me }) {
         "Périclès, l'outil interne de l'association ARECE (Formula Student, ECE Paris). Tu agis au nom du membre connecté, avec ses droits. " +
         'Tâches : Kanban de l’asso (À faire / En cours / Fait), avec pôle, priorité, échéance, responsables et commentaires. ' +
           'Wiki : documentation de l’asso, pages Markdown (diagrammes Mermaid acceptés dans des blocs ```mermaid) rangées par catégorie, avec historique des versions ; lis une page avant de la modifier et préfère des remplacements ciblés. ' +
+        'Mise en forme du wiki : encadrés colorés en citation dont la première ligne est > [!INFO], > [!ASTUCE], > [!IMPORTANT], > [!ATTENTION] ou > [!DANGER] (titre facultatif après le type), ' +
+        'pour mettre en avant une info, une astuce ou un risque ; une image seule dans son paragraphe s’affiche en figure avec sa légende. ' +
+        'Les images du wiki (![légende](/api/wiki/images/…)) sont envoyées par les membres depuis l’éditeur de Périclès : tu ne peux pas en ajouter, ' +
+        'mais garde leurs références intactes quand tu modifies une page (tu peux changer la légende ou les déplacer). ' +
         (me.canSponsoring ? 'Sponsoring : suivi des partenaires (statut, rang, contacts, contreparties promises). ' : '') +
+        (me.canGallery
+          ? 'Galerie : photos de l’asso en lecture seule, rangées par albums et sous-albums (galerie_chercher, galerie_album, galerie_photo) ; ' +
+            'les outils renvoient des miniatures que tu peux regarder pour décrire ou choisir des photos, et des liens à donner au membre. '
+          : '') +
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
@@ -445,7 +465,7 @@ function buildServer({ token, me }) {
     {
       title: 'Lire une page du wiki',
       description:
-        'Contenu Markdown complet d’une page, ses sections (titres et ancres) et sa « version », à repasser à wiki_modifier_page. ' +
+        'Contenu Markdown complet d’une page, ses sections (titres et ancres), ses images et sa « version », à repasser à wiki_modifier_page. ' +
         'Lien vers une section : [texte](#ancre) dans la même page, ou [texte](/wiki/p/<page>#ancre) depuis une autre page.',
       inputSchema: { page: z.string().min(1).describe('Identifiant de la page (ex : reglement-fsuk) ou son titre') },
       annotations: RO,
@@ -460,6 +480,7 @@ function buildServer({ token, me }) {
         version: p.updatedAt,
         lien: `${PUBLIC_URL}/wiki/p/${p.slug}`,
         sections: wikiSections(p.content),
+        images: wikiImages(p.content).map(({ legende, markdown }) => ({ legende, markdown })),
         contenu: p.content,
       };
     })
@@ -473,7 +494,10 @@ function buildServer({ token, me }) {
       inputSchema: {
         titre: z.string().min(1).max(200),
         categorie: z.string().min(1).describe('Nom de la catégorie (voir wiki_chercher)'),
-        contenu: z.string().max(100000).describe('Contenu en Markdown ; diagrammes possibles dans des blocs ```mermaid'),
+        contenu: z
+          .string()
+          .max(100000)
+          .describe('Contenu en Markdown ; diagrammes possibles dans des blocs ```mermaid, encadrés « > [!INFO] », « > [!ASTUCE] », « > [!ATTENTION] »…'),
       },
       annotations: RW,
     },
@@ -490,7 +514,9 @@ function buildServer({ token, me }) {
       description:
         'Modifie une page : titre, catégorie, et contenu de trois façons au choix : « remplacements » ciblés (recommandé), ' +
         '« ajouter_a_la_fin », ou « contenu » complet. Chaque modification crée une version restaurable dans Périclès. ' +
-        'Passe « version » (renvoyée par wiki_lire) pour ne pas écraser une modification faite entre-temps par quelqu’un d’autre.',
+        'Passe « version » (renvoyée par wiki_lire) pour ne pas écraser une modification faite entre-temps par quelqu’un d’autre. ' +
+        'Les images de la page doivent rester dans le contenu : une modification qui en ferait disparaître est refusée, sauf avec retirer_images ' +
+        '(seulement si le membre a demandé de les enlever).',
       inputSchema: {
         page: z.string().min(1).describe('Identifiant de la page ou son titre'),
         version: z.string().optional().describe('Valeur « version » lue avec wiki_lire'),
@@ -502,11 +528,12 @@ function buildServer({ token, me }) {
           .optional()
           .describe('Passages à remplacer : chaque « ancien » doit apparaître exactement une fois dans la page'),
         ajouter_a_la_fin: z.string().max(100000).optional().describe('Markdown ajouté à la fin de la page'),
-        contenu: z.string().max(100000).optional().describe('Nouveau contenu complet (remplace tout)'),
+        contenu: z.string().max(100000).optional().describe('Nouveau contenu complet (remplace tout) : recopie les images ![…](/api/wiki/images/…) à garder'),
+        retirer_images: z.boolean().optional().describe('true uniquement si le membre a demandé de retirer des images de la page'),
       },
       annotations: { ...RW, idempotentHint: false },
     },
-    handler(async ({ page, version, titre, categorie, remplacements, ajouter_a_la_fin, contenu }) => {
+    handler(async ({ page, version, titre, categorie, remplacements, ajouter_a_la_fin, contenu, retirer_images }) => {
       if (contenu !== undefined && (remplacements || ajouter_a_la_fin !== undefined)) {
         throw new ToolError('« contenu » remplace toute la page : ne le combine pas avec « remplacements » ou « ajouter_a_la_fin »');
       }
@@ -524,6 +551,16 @@ function buildServer({ token, me }) {
         content = content.replace(ancien, () => nouveau);
       }
       if (ajouter_a_la_fin !== undefined) content = `${content.replace(/\s+$/, '')}\n\n${ajouter_a_la_fin}`;
+      // Images envoyées par les membres : impossibles à remettre depuis l'assistant, donc jamais retirées par mégarde
+      const kept = new Set(wikiImages(content).map((i) => i.id));
+      const lost = wikiImages(p.content).filter((i) => !kept.has(i.id));
+      if (lost.length && !retirer_images) {
+        throw new ToolError(
+          `Rien n'a été modifié : ${lost.length} image(s) de la page disparaîtrai(en)t. Garde ces références telles quelles dans le contenu ` +
+            `(tu peux changer la légende entre crochets ou les déplacer) : ${lost.map((i) => i.markdown).join(' ; ')}. ` +
+            'Si le membre a demandé de les retirer, recommence avec retirer_images: true.'
+        );
+      }
       const body = {
         title: titre ?? p.title,
         categoryId: categorie ? await categoryId(categorie) : p.category.id,
@@ -533,6 +570,7 @@ function buildServer({ token, me }) {
       const { page: updated, unchanged } = await call('PUT', `/wiki/pages/${encodeURIComponent(p.slug)}`, body);
       return {
         modifiee: { ...pageView(updated), version: updated.updatedAt, lien: `${PUBLIC_URL}/wiki/p/${updated.slug}` },
+        ...(lost.length ? { images_retirees: lost.map((i) => i.markdown) } : {}),
         ...(unchanged ? { remarque: 'Aucun changement : la page était déjà identique' } : {}),
       };
     })
@@ -772,7 +810,203 @@ function buildServer({ token, me }) {
     })
   );
 
+  if (me.canGallery) registerGalleryTools(server, call, RO);
+
   return server;
 }
 
-module.exports = { buildServer };
+/* ---------- Galerie photos (lecture seule, membres ayant accès à la galerie) ---------- */
+
+const PREVIEW_MAX = 20;
+const PHOTO_SIDE = 1200; // grande miniature réduite : assez pour décrire une photo, sans alourdir la conversation
+const albumLink = (albumId, photoId) => `${PUBLIC_URL}/galerie/${albumId}${photoId ? `?photo=${photoId}` : ''}`;
+const day = (value) => (value ? String(value).slice(0, 10) : null);
+
+// Miniature (lien signé pour le membre, servi par l'API) → image MCP ; null si indisponible
+async function fetchThumb(path, maxSide) {
+  if (!path) return null;
+  try {
+    const res = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    let data = Buffer.from(await res.arrayBuffer());
+    if (maxSide) {
+      data = await require('sharp')(data)
+        .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+    }
+    return { type: 'image', data: data.toString('base64'), mimeType: 'image/webp' };
+  } catch {
+    return null;
+  }
+}
+
+// Chemin lisible d'un album (« 2025 › Silverstone › Jour 1 ») à partir de la liste à plat
+function albumPaths(albums) {
+  const byId = new Map(albums.map((a) => [a.id, a]));
+  const paths = new Map();
+  for (const a of albums) {
+    const names = [];
+    for (let cur = a, depth = 0; cur && depth < 30; cur = byId.get(cur.parentId), depth += 1) {
+      if (!cur.isUnsorted || cur === a) names.unshift(cur.name);
+    }
+    paths.set(a.id, names.join(' › '));
+  }
+  return paths;
+}
+
+function registerGalleryTools(server, call, RO) {
+  const albumView = (a, path, childCount) => ({
+    id: a.id,
+    nom: a.name,
+    chemin: path,
+    photos: a.totalPhotoCount,
+    ...(a.photoCount !== a.totalPhotoCount ? { photos_directes: a.photoCount } : {}),
+    ...(childCount ? { sous_albums: childCount } : {}),
+    du: day(a.firstTakenAt),
+    au: day(a.lastTakenAt),
+    lien: albumLink(a.id),
+  });
+  const photoView = (p) => ({
+    id: p.id,
+    fichier: p.filename,
+    prise_le: p.takenAt,
+    ...(p.width && p.height ? { dimensions: `${p.width}x${p.height}` } : {}),
+    ...(p.thumbStatus !== 'ok' ? { miniature: 'pas encore prête' } : {}),
+    lien: albumLink(p.albumId, p.id),
+  });
+
+  async function loadAlbums() {
+    const { albums } = await call('GET', '/gallery/albums');
+    const children = new Map();
+    for (const a of albums) children.set(a.parentId, (children.get(a.parentId) || 0) + 1);
+    return { albums, paths: albumPaths(albums), children };
+  }
+
+  // Album désigné par son id, son nom ou son chemin (exact, sinon partiel s'il est unique)
+  async function resolveAlbum(ref) {
+    const raw = String(ref).trim();
+    const { albums, paths } = await loadAlbums();
+    if (/^\d+$/.test(raw)) {
+      const found = albums.find((a) => a.id === Number(raw));
+      if (found) return found.id;
+    }
+    const n = norm(raw);
+    const exact = albums.filter((a) => norm(a.name) === n || norm(paths.get(a.id)) === n);
+    const matches = exact.length ? exact : albums.filter((a) => norm(paths.get(a.id)).includes(n));
+    if (matches.length === 1) return matches[0].id;
+    throw new ToolError(
+      matches.length > 1
+        ? `Album « ${raw} » ambigu : ${matches.slice(0, 15).map((a) => `${paths.get(a.id)} (id ${a.id})`).join(', ')}`
+        : `Album « ${raw} » introuvable : utilise galerie_chercher`
+    );
+  }
+
+  server.registerTool(
+    'galerie_chercher',
+    {
+      title: 'Chercher dans la galerie photos',
+      description:
+        'Albums de la galerie photos de l’asso (nom, chemin, nombre de photos, dates, lien). Recherche par mots du nom ou du chemin ' +
+        '(ex : « silverstone 2025 ») et/ou par année. Sans critère : les albums principaux, les plus récents d’abord. ' +
+        'Avec miniatures : la photo de couverture des premiers albums trouvés.',
+      inputSchema: {
+        recherche: z.string().optional().describe('Mots cherchés dans le nom ou le chemin des albums'),
+        annee: z.number().int().min(1990).max(2100).optional().describe('Albums dont les photos datent de cette année'),
+        miniatures: z.boolean().optional().describe('Voir la couverture des premiers albums (8 au plus)'),
+        limite: z.number().int().min(1).max(100).optional().describe('Nombre maximum d’albums (30 par défaut)'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ recherche, annee, miniatures = false, limite = 30 }) => {
+      const { albums, paths, children } = await loadAlbums();
+      if (albums.length === 0) return { total: 0, albums: [], remarque: 'La galerie ne contient encore aucune photo' };
+      const ids = new Set(albums.map((a) => a.id));
+      let found = albums;
+      if (recherche) {
+        const words = norm(recherche).split(' ').filter(Boolean);
+        found = found.filter((a) => words.every((w) => norm(paths.get(a.id)).includes(w)));
+      }
+      if (annee) {
+        found = found.filter((a) => {
+          const from = Number(day(a.firstTakenAt)?.slice(0, 4));
+          const to = Number(day(a.lastTakenAt)?.slice(0, 4));
+          return from && to && from <= annee && annee <= to;
+        });
+      }
+      if (!recherche && !annee) found = found.filter((a) => !a.parentId || !ids.has(a.parentId));
+      const shown = found.slice(0, limite);
+      const data = {
+        total: found.length,
+        albums: shown.map((a) => albumView(a, paths.get(a.id), children.get(a.id))),
+        galerie: `${PUBLIC_URL}/galerie`,
+      };
+      if (!miniatures) return data;
+      const covers = shown.slice(0, 8).filter((a) => a.cover);
+      const images = await Promise.all(
+        covers.map(async (a) => ({ label: `Couverture de l’album ${a.id} « ${paths.get(a.id)} »`, image: await fetchThumb(a.cover.thumbSm) }))
+      );
+      return withImages(data, images);
+    })
+  );
+
+  server.registerTool(
+    'galerie_album',
+    {
+      title: 'Ouvrir un album de la galerie',
+      description:
+        'Détail d’un album : chemin, sous-albums, photos (les plus récentes d’abord, avec lien direct vers chacune) et des miniatures à regarder ' +
+        '(photos de l’album, ou couvertures des sous-albums s’il n’a pas de photo directe). « curseur » renvoyé = page suivante de photos.',
+      inputSchema: {
+        album: z.string().min(1).describe('Id, nom ou chemin de l’album (voir galerie_chercher)'),
+        apercu: z.number().int().min(0).max(PREVIEW_MAX).optional().describe(`Nombre de miniatures à voir parmi les photos listées (8 par défaut, ${PREVIEW_MAX} au plus, 0 = aucune)`),
+        limite: z.number().int().min(1).max(120).optional().describe('Nombre de photos listées (30 par défaut)'),
+        curseur: z.string().optional().describe('Valeur « curseur » d’un appel précédent, pour la suite des photos'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ album, apercu = 8, limite = 30, curseur }) => {
+      const id = await resolveAlbum(album);
+      const params = new URLSearchParams({ limit: String(limite) });
+      if (curseur) params.set('cursor', curseur);
+      const [detail, list] = await Promise.all([call('GET', `/gallery/albums/${id}`), call('GET', `/gallery/albums/${id}/photos?${params}`)]);
+      const { album: a, breadcrumb, subAlbums } = detail;
+      const path = [...breadcrumb.map((b) => b.name), a.name].join(' › ');
+      const data = {
+        album: albumView(a, path, subAlbums.length),
+        sous_albums: subAlbums.map((s) => ({ id: s.id, nom: s.name, photos: s.totalPhotoCount, du: day(s.firstTakenAt), au: day(s.lastTakenAt), lien: albumLink(s.id) })),
+        photos: list.photos.map(photoView),
+        photos_directes: list.total,
+        ...(list.nextCursor ? { curseur: list.nextCursor, suite: 'Rappelle galerie_album avec ce curseur pour les photos suivantes' } : {}),
+      };
+      if (apercu === 0) return data;
+      const targets = list.photos.length
+        ? list.photos.slice(0, apercu).map((p) => ({ label: `Photo ${p.id} (${p.filename}, ${day(p.takenAt) || 'date inconnue'})`, path: p.thumbSm }))
+        : subAlbums.filter((s) => s.cover).slice(0, apercu).map((s) => ({ label: `Couverture du sous-album ${s.id} « ${s.name} »`, path: s.cover.thumbSm }));
+      return withImages(data, await Promise.all(targets.map(async (t) => ({ label: t.label, image: await fetchThumb(t.path) }))));
+    })
+  );
+
+  server.registerTool(
+    'galerie_photo',
+    {
+      title: 'Voir une photo de la galerie',
+      description: 'Une photo en grand (1200 px) pour la regarder en détail, avec son album, sa date, sa place dans l’album et son lien direct.',
+      inputSchema: { photo_id: z.number().int().positive().describe('Id de la photo (voir galerie_album)') },
+      annotations: RO,
+    },
+    handler(async ({ photo_id }) => {
+      const { photo, position, total } = await call('GET', `/gallery/photos/${photo_id}`);
+      const { album, breadcrumb } = await call('GET', `/gallery/albums/${photo.albumId}`);
+      const data = {
+        ...photoView(photo),
+        album: { id: album.id, chemin: [...breadcrumb.map((b) => b.name), album.name].join(' › ') },
+        position: `${position} / ${total}`,
+      };
+      if (photo.thumbStatus !== 'ok') return data;
+      return withImages(data, [{ label: `Photo ${photo.id} (${photo.filename})`, image: await fetchThumb(photo.thumbLg, PHOTO_SIDE) }]);
+    })
+  );
+}
+
+module.exports = { buildServer, albumPaths, wikiImages };
