@@ -141,7 +141,13 @@ Chaque bloc n'apparaît que si le membre y a droit ailleurs dans Périclès ; l'
 - **Bureau** : inscriptions en attente de validation (lien vers Gestion).
 - **Prospect** : seulement le message « compte en attente de validation ».
 
-API : `GET /api/accueil` (lecture seule, aucune table ajoutée). Calculs et filtrage des droits dans
+**Personnalisable** : bouton « Personnaliser l'accueil » → afficher / masquer chaque bloc et changer l'ordre (↑ ↓,
+au clavier comme au doigt), aperçu en direct, « Disposition par défaut ». Préférences dans `users.dashboard_prefs`
+(`{ order, hidden }`, suivent le compte sur tous les appareils) ; un membre ne peut jamais afficher un bloc auquel il
+n'a pas droit, et les nouveaux blocs apparaissent d'eux-mêmes à la suite.
+
+API : `GET /api/accueil` (avec `layout` : blocs autorisés dans l'ordre du membre), `PUT /api/accueil/preferences`
+(`{ order, hidden }` ou `{ reset: true }`). Calculs et filtrage des droits dans
 `backend/src/accueil.js`, testés par `backend/test/accueil.test.js`. Un bloc en panne (galerie, sponsoring, bureau)
 n'empêche pas l'affichage du reste (`errors` dans la réponse).
 

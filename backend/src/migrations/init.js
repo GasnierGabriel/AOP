@@ -510,6 +510,9 @@ CREATE TABLE IF NOT EXISTS sponsor_history (
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS sponsor_history_season_name_idx ON sponsor_history (season, LOWER(name));
+
+-- Accueil personnalisable : ordre et blocs masqués du tableau de bord ({ order: [...], hidden: [...] }, NULL = par défaut)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS dashboard_prefs JSONB;
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

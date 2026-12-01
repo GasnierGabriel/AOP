@@ -177,3 +177,26 @@ test('galerie : albums de premier niveau, « Non classé » compté mais pas lis
   assert.deepEqual(recent[0].cover, { thumbSm: '/gallery/photos/5/thumb?size=sm' }); // pas de lien grande taille inutile
   assert.deepEqual(accueil.galleryOverview([]), { stats: { albums: 0, photos: 0 }, recent: [] });
 });
+
+test('préférences : seuls les blocs connus sont gardés, sans doublon', () => {
+  assert.deepEqual(accueil.normalizePrefs({ order: ['wiki', 'inconnu', 'wiki', 42, 'chiffres'], hidden: ['albums', 'pirate'] }), {
+    order: ['wiki', 'chiffres'],
+    hidden: ['albums'],
+  });
+  assert.deepEqual(accueil.normalizePrefs(null), { order: [], hidden: [] });
+});
+
+test('disposition : ordre du membre puis blocs restants, jamais un bloc non autorisé', () => {
+  const member = { member: true, gallery: false, sponsoring: false, bureau: false };
+  const ids = (layout) => layout.map((b) => `${b.id}${b.visible ? '' : '(masqué)'}`);
+  // Par défaut : ordre de référence, blocs du bureau / sponsoring / galerie absents
+  assert.deepEqual(ids(accueil.layoutFor(member, null)), ['chiffres', 'mes-taches', 'echeances', 'wiki', 'terminees']);
+  // Ordre choisi, bloc masqué ; « sponsoring » demandé mais non autorisé : ignoré
+  const layout = accueil.layoutFor(member, { order: ['wiki', 'sponsoring', 'mes-taches'], hidden: ['terminees', 'sponsoring'] });
+  assert.deepEqual(ids(layout), ['wiki', 'mes-taches', 'chiffres', 'echeances', 'terminees(masqué)']);
+  // Bureau avec tous les droits : les blocs absents de l'ordre enregistré arrivent ensuite, dans l'ordre par défaut
+  const all = { member: true, gallery: true, sponsoring: true, bureau: true };
+  assert.deepEqual(ids(accueil.layoutFor(all, { order: ['albums'] })), [
+    'albums', 'chiffres', 'mes-taches', 'echeances', 'bureau', 'sponsoring', 'wiki', 'terminees',
+  ]);
+});

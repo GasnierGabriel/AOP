@@ -2770,6 +2770,22 @@ summary:focus-visible,
 }
 .accueil-card { display: flex; flex-direction: column; min-width: 0; }
 .accueil-wide { grid-column: 1 / -1; min-width: 0; }
+
+/* Accueil personnalisable */
+.accueil-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 0 12px; }
+.accueil-notice { margin: 0 auto 0 0; }
+.accueil-customizer { margin-bottom: 20px; }
+.accueil-customizer h2 { margin-bottom: 4px; }
+.accueil-customizer-list { margin: 12px 0; padding: 0; list-style: none; border: 1px solid #e3e6ec; border-radius: 6px; }
+.accueil-customizer-list li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.accueil-customizer-list li + li { border-top: 1px solid #e3e6ec; }
+.accueil-customizer-list li.is-hidden .accueil-customizer-label span { color: var(--grey); text-decoration: line-through; }
+.accueil-customizer-label { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; cursor: pointer; font-weight: 500; }
+.accueil-customizer-label input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--red); }
+.accueil-customizer-moves { display: flex; gap: 4px; }
+.accueil-customizer-moves .icon-btn { width: 34px; height: 34px; border: 1px solid #d9dce3; border-radius: 4px; color: var(--navy); font-size: 1rem; }
+.accueil-customizer-moves .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.accueil-grid.is-previewing { outline: 2px dashed rgba(255, 255, 255, 0.25); outline-offset: 8px; border-radius: 4px; }
 .accueil-subtitle { margin: 18px 0 4px; font-size: 0.75rem; color: var(--muted); }
 .accueil-more { margin: auto 0 0; padding-top: 14px; font-size: 0.85rem; }
 
