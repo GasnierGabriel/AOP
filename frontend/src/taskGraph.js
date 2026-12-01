@@ -46,6 +46,31 @@ export function layoutGraph(tasks, { nodeWidth = 230, nodeHeight = 92, gapX = 70
   };
   tasks.forEach((t) => levelOf(t));
 
+  // Chaînes (composantes connexes) : chacune garde ses lignes, sans se mêler aux autres
+  const neighbours = new Map(tasks.map((t) => [t.id, []]));
+  for (const t of tasks) {
+    for (const id of t.dependsOn || []) {
+      if (!byId.has(id)) continue;
+      neighbours.get(t.id).push(id);
+      neighbours.get(id).push(t.id);
+    }
+  }
+  const chain = new Map();
+  for (const t of tasks) {
+    if (chain.has(t.id)) continue;
+    const index = chain.size ? Math.max(...chain.values()) + 1 : 0;
+    const stack = [t.id];
+    chain.set(t.id, index);
+    while (stack.length) {
+      for (const next of neighbours.get(stack.pop())) {
+        if (!chain.has(next)) {
+          chain.set(next, index);
+          stack.push(next);
+        }
+      }
+    }
+  }
+
   const columns = [];
   for (const t of tasks) {
     const l = level.get(t.id);
@@ -55,10 +80,29 @@ export function layoutGraph(tasks, { nodeWidth = 230, nodeHeight = 92, gapX = 70
   // Ordre de départ : statut (en cours, à faire, fait) puis échéance ; ensuite rapprocher chaque tâche de ses prérequis
   const statusRank = { doing: 0, todo: 1, done: 2 };
   for (const col of columns) {
-    col.sort((a, b) => statusRank[a.status] - statusRank[b.status] || String(a.dueDate || '9').localeCompare(String(b.dueDate || '9')) || a.id - b.id);
+    col.sort((a, b) => chain.get(a.id) - chain.get(b.id) || statusRank[a.status] - statusRank[b.status] || String(a.dueDate || '9').localeCompare(String(b.dueDate || '9')) || a.id - b.id);
   }
   const row = new Map();
-  const place = () => columns.forEach((col) => col.forEach((t, i) => row.set(t.id, i)));
+  const chainCount = new Set(chain.values()).size;
+  const place = () => {
+    // Hauteur de chaque chaîne = sa plus grande colonne ; les chaînes sont empilées les unes sous les autres
+    const height = Array(chainCount).fill(0);
+    for (const col of columns) {
+      const count = Array(chainCount).fill(0);
+      for (const t of col) count[chain.get(t.id)] += 1;
+      count.forEach((n, c) => { height[c] = Math.max(height[c], n); });
+    }
+    const start = [];
+    height.reduce((sum, h, c) => { start[c] = sum; return sum + h; }, 0);
+    for (const col of columns) {
+      const used = Array(chainCount).fill(0);
+      for (const t of col) {
+        const c = chain.get(t.id);
+        row.set(t.id, start[c] + used[c]);
+        used[c] += 1;
+      }
+    }
+  };
   place();
   for (let pass = 0; pass < 3; pass += 1) {
     for (const col of columns.slice(1)) {
@@ -66,7 +110,7 @@ export function layoutGraph(tasks, { nodeWidth = 230, nodeHeight = 92, gapX = 70
         const parents = (t.dependsOn || []).filter((id) => row.has(id) && byId.has(id));
         return parents.length ? parents.reduce((s, id) => s + row.get(id), 0) / parents.length : row.get(t.id);
       };
-      col.sort((a, b) => center(a) - center(b));
+      col.sort((a, b) => chain.get(a.id) - chain.get(b.id) || center(a) - center(b));
     }
     place();
   }

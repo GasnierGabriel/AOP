@@ -2900,7 +2900,8 @@ a.accueil-item-title:hover { color: var(--link); }
 .task-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--white); }
 .legend-line { display: inline-block; width: 26px; height: 0; border-top: 2px solid rgba(255, 255, 255, 0.45); margin-left: 8px; }
 .legend-line.is-blocking { border-top-color: #ff9f43; margin-left: 0; }
-.task-map-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+.task-map-toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.kanban[hidden] { display: none; }
 .task-map {
   position: relative; /* contient les textes pour lecteurs d'écran (sinon ils élargissent la page) */
   overflow: auto;
