@@ -1600,6 +1600,27 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 .kpi-value { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .kpi-sub { font-size: 0.78rem; color: var(--muted); }
 
+/* Export Google Sheets du sponsoring */
+.sponsor-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.04);
+}
+.sponsor-export-text { flex: 1 1 22rem; min-width: 0; }
+.sponsor-export h2 { margin: 0 0 2px; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.sponsor-export h2::after { display: none; }
+.sponsor-export p { margin: 0; }
+.sponsor-export-error { margin-top: 4px !important; color: var(--invalid); }
+.sponsor-export-ok { margin-top: 4px !important; color: #7fd69b; }
+.sponsor-export-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* Couleurs du pipeline */
 .status-to_contact { --status: #8a93a6; --status-bg: #eef0f4; }
 .status-contacted { --status: #2563c9; --status-bg: #e6eefb; }

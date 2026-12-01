@@ -4,6 +4,7 @@ import api, { errorMessage } from '../api';
 import SponsorDialog from '../components/SponsorDialog';
 import TagPill from '../components/TagPill';
 import ColorLabelsDialog from '../components/ColorLabelsDialog';
+import SponsorExport from '../components/SponsorExport';
 import {
   CONTRIBUTION_LABEL,
   SPONSOR_STATUSES,
@@ -271,6 +272,8 @@ export default function Sponsoring({ session, onSessionChange }) {
           </span>
         </button>
       </div>
+
+      <SponsorExport />
 
       <div className="filters">
         <button
