@@ -491,7 +491,7 @@ function Customizer({ draft, setDraft, onSave, onCancel, onReset, saving, error 
     <section className="card accueil-customizer" aria-labelledby="accueil-perso-titre">
       <h2 id="accueil-perso-titre">Personnaliser l’accueil</h2>
       <p className="muted small">
-        Choisis les blocs à afficher et leur ordre ; l’aperçu se met à jour en dessous. Ta disposition suit ton compte, sur tous tes
+        Choisis les blocs à afficher et leur ordre : l’aperçu se met à jour en dessous. Ta disposition suit ton compte, sur tous tes
         appareils.
       </p>
       <ol className="accueil-customizer-list" ref={listRef}>
