@@ -8,13 +8,26 @@ import RolesEditor from '../components/RolesEditor';
 import StatusBadge from '../components/StatusBadge';
 import Email from '../components/Email';
 import TagList from '../components/TagList';
-import { initials } from '../utils';
+import Avatar from '../components/Avatar';
+import { useConfirm } from '../components/ConfirmProvider';
 
 export default function MemberDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [member, setMember] = useState(null);
   const [canManageTags, setCanManageTags] = useState(false);
+  const confirm = useConfirm();
+
+  // Bureau : retirer une photo inappropriée (le membre peut en remettre une)
+  const removeAvatar = async () => {
+    if (!(await confirm(`Retirer la photo de profil de ${member.fullName} ?`, { title: 'Retirer la photo', confirmLabel: 'Retirer', danger: true }))) return;
+    try {
+      await api.delete(`/annuaire/members/${member.id}/avatar`);
+      setMember((prev) => ({ ...prev, avatarUrl: null }));
+    } catch (err) {
+      setError(errorMessage(err, 'Impossible de retirer la photo'));
+    }
+  };
   const [canEditCareer, setCanEditCareer] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +58,14 @@ export default function MemberDetail() {
       {member && (
         <div className="detail">
           <div className="card detail-header">
-            <div className="avatar avatar-lg">{initials(member.fullName)}</div>
+            <div className="avatar-editor">
+              <Avatar url={member.avatarUrl} name={member.fullName} className="avatar avatar-lg" />
+              {canManageTags && member.avatarUrl && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={removeAvatar}>
+                  Retirer la photo
+                </button>
+              )}
+            </div>
             <div className="detail-identity">
               <h1>{member.fullName}</h1>
               <StatusBadge status={member.status} isBureau={member.isBureau} />

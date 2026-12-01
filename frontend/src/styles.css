@@ -832,6 +832,13 @@ select.filter { width: auto; padding-right: 10px; }
   letter-spacing: 0.04em;
 }
 .avatar-lg { width: 76px; height: 76px; font-size: 1.5rem; }
+/* Photo de profil : même cercle que les initiales */
+img.avatar-photo { display: block; object-fit: cover; background: var(--light); padding: 0; }
+.avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.avatar-editor .avatar-lg { width: 96px; height: 96px; }
+.avatar-editor-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.avatar-editor-status { min-height: 1.2em; margin: 0; max-width: 14rem; text-align: center; color: var(--grey); }
+.avatar-editor-error { color: var(--error); }
 
 .empty-state {
   text-align: center;

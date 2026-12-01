@@ -1,4 +1,5 @@
 // Helpers partagés pour charger rôles, compétitions et profil des membres
+const { avatarUrl } = require('./avatars');
 const { query } = require('./db');
 
 // LinkedIn facultatif : sans profil renseigné, le lien mène à l'accueil de LinkedIn
@@ -15,6 +16,7 @@ function formatUser(row) {
     isBureau: row.is_bureau,
     level: row.level,
     promo: row.promo,
+    avatarUrl: avatarUrl(row.avatar_id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

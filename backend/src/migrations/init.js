@@ -513,6 +513,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS sponsor_history_season_name_idx ON sponsor_his
 
 -- Accueil personnalisable : ordre et blocs masqués du tableau de bord ({ order: [...], hidden: [...] }, NULL = par défaut)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS dashboard_prefs JSONB;
+
+-- Photos de profil (WebP carré 512 px, sans métadonnées) ; users.avatar_id = photo actuelle
+CREATE TABLE IF NOT EXISTS user_avatars (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  data       BYTEA NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS user_avatars_user_idx ON user_avatars (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id UUID REFERENCES user_avatars(id) ON DELETE SET NULL;
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`
