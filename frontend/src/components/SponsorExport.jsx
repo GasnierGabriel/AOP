@@ -44,8 +44,15 @@ export default function SponsorExport() {
       <div className="sponsor-export-text">
         <h2 id="sponsor-export-title">Export Google Sheets</h2>
         <p className="muted small">
-          Mis à jour chaque jour à {status.hour} h dans le Drive (Pôle Support › Sponsoring), avec une copie datée par jour
-          gardée {status.archiveDays} jours.{' '}
+          Mis à jour chaque jour à {status.hour} h dans{' '}
+          {status.folderUrl ? (
+            <a href={status.folderUrl} target="_blank" rel="noopener noreferrer">
+              le dossier du Drive
+            </a>
+          ) : (
+            'le Drive'
+          )}
+          , avec une copie datée par jour gardée {status.archiveDays} jours.{' '}
           {status.lastSuccessAt ? <>Dernier export réussi {timeAgo(status.lastSuccessAt)}.</> : <>Aucun export réussi pour l’instant.</>}
         </p>
         {failed && !message && (
