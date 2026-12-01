@@ -524,6 +524,17 @@ CREATE TABLE IF NOT EXISTS user_avatars (
 );
 CREATE INDEX IF NOT EXISTS user_avatars_user_idx ON user_avatars (user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id UUID REFERENCES user_avatars(id) ON DELETE SET NULL;
+
+-- Dépendances entre tâches : task_id dépend de depends_on_id (à faire avant) ; boucles refusées par l'API
+CREATE TABLE IF NOT EXISTS task_dependencies (
+  task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  depends_on_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (task_id, depends_on_id),
+  CHECK (task_id <> depends_on_id)
+);
+CREATE INDEX IF NOT EXISTS task_dependencies_depends_on_idx ON task_dependencies (depends_on_id);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

@@ -3,6 +3,7 @@ import api, { errorMessage } from '../api';
 import { PRIORITIES, TASK_STATUSES, assigneeKey, assigneeName, dueState } from '../taskConfig';
 import { formatDate, isComposing } from '../utils';
 import Modal from './Modal';
+import TaskDependsField from './TaskDependsField';
 import { useConfirm } from './ConfirmProvider';
 
 const OTHER = '__other';
@@ -16,13 +17,14 @@ const fromTask = (t, presetStatus) => ({
   poleId: t?.pole?.id ?? '',
   dueDate: t?.dueDate || '',
   assignees: t?.assignees || [],
+  dependsOn: t?.dependsOn || [],
 });
 
 const formatDateTime = (value) =>
   new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // Création / modification d'une tâche, avec ses commentaires (enregistrés immédiatement)
-export default function TaskDialog({ task, presetStatus, defaultAssignee, poles, members, onSave, onDelete, onCommentCount, onClose }) {
+export default function TaskDialog({ task, presetStatus, defaultAssignee, poles, members, tasks = [], onSave, onDelete, onCommentCount, onClose }) {
   const isEdit = Boolean(task?.id);
   const [form, setForm] = useState(() => {
     const initial = fromTask(task, presetStatus);
@@ -76,6 +78,7 @@ export default function TaskDialog({ task, presetStatus, defaultAssignee, poles,
         assignees: [...form.assignees, ...pending]
           .filter((a, i, list) => list.findIndex((x) => assigneeKey(x) === assigneeKey(a)) === i)
           .map((a) => (a.userId ? { userId: a.userId } : { name: a.name })),
+        dependsOn: form.dependsOn,
       });
     } catch (err) {
       setError(errorMessage(err, "Impossible d'enregistrer la tâche"));
@@ -238,6 +241,13 @@ export default function TaskDialog({ task, presetStatus, defaultAssignee, poles,
             )}
           </div>
         </div>
+
+        <TaskDependsField
+          taskId={task?.id || null}
+          value={form.dependsOn}
+          onChange={(dependsOn) => setForm((prev) => ({ ...prev, dependsOn }))}
+          tasks={tasks}
+        />
 
         <label>
           Contexte
