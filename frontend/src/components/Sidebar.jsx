@@ -6,6 +6,7 @@ export const NAV_SECTIONS = [
   {
     title: 'Vie de l’asso',
     items: [
+      { to: '/accueil', label: 'Accueil', icon: 'home' }, // tableau de bord : page d'arrivée après connexion
       { to: '/annuaire', label: 'Annuaire', icon: 'users', alsoActive: (path) => path.startsWith('/member/') },
       { to: '/wiki', label: 'Wiki', icon: 'book', show: (r) => r.isMember },
       { to: '/galerie', label: 'Galerie', icon: 'camera', show: (r) => r.canGallery },
@@ -69,6 +70,12 @@ export function navRights(session) {
 
 // Icônes au trait (24 × 24, couleur du texte), dessinées dans l'esprit de Lucide (licence ISC)
 const ICONS = {
+  home: (
+    <>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9v10a2 2 0 0 0 2 2h3v-6h4v6h3a2 2 0 0 0 2-2V9" />
+    </>
+  ),
   users: (
     <>
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />

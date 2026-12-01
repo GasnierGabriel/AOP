@@ -9,7 +9,7 @@ export default function Login({ onAuth }) {
   const location = useLocation();
   const [params] = useSearchParams();
   // Page demandée avant la connexion (chemin interne uniquement)
-  const from = typeof location.state?.from === 'string' && location.state.from.startsWith('/') ? location.state.from : '/annuaire';
+  const from = typeof location.state?.from === 'string' && location.state.from.startsWith('/') ? location.state.from : '/accueil';
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);

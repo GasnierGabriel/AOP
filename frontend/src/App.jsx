@@ -10,6 +10,7 @@ import Login from './pages/Login';
 const MotDePasseOublie = lazy(() => import('./pages/MotDePasseOublie'));
 const ReinitialiserMotDePasse = lazy(() => import('./pages/ReinitialiserMotDePasse'));
 const Signup = lazy(() => import('./pages/Signup'));
+const Accueil = lazy(() => import('./pages/Accueil'));
 const Annuaire = lazy(() => import('./pages/Annuaire'));
 const MemberDetail = lazy(() => import('./pages/MemberDetail'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -32,6 +33,7 @@ const PAGE_TITLES = [
   [/^\/signup/, 'Inscription'],
   [/^\/mot-de-passe-oublie/, 'Mot de passe oublié'],
   [/^\/reinitialiser-mot-de-passe/, 'Nouveau mot de passe'],
+  [/^\/accueil/, 'Accueil'],
   [/^\/annuaire/, 'Annuaire'],
   [/^\/member\//, 'Fiche membre'],
   [/^\/profile/, 'Mon profil'],
@@ -135,7 +137,7 @@ function AppShell({ session, onLogout, children }) {
             <span aria-hidden="true">{drawerOpen ? '✕' : '☰'}</span>
             {alerts > 0 && !drawerOpen && <span className="menu-toggle-dot" aria-hidden="true" />}
           </button>
-          <Link to="/annuaire" className="navbar-brand" aria-label="Périclès · ARECE, retour à l’annuaire">
+          <Link to="/accueil" className="navbar-brand" aria-label="Périclès · ARECE, retour à l’accueil">
             <img src={LOGO_URL} {...LOGO_SIZE} alt="" className="navbar-logo" />
             <span className="navbar-product" aria-hidden="true">
               Périclès
@@ -182,27 +184,27 @@ function PrivateRoute({ token, loading, children }) {
 }
 
 function PublicOnlyRoute({ token, children }) {
-  return token ? <Navigate to="/annuaire" replace /> : children;
+  return token ? <Navigate to="/accueil" replace /> : children;
 }
 
 // Pages réservées au bureau (l'API vérifie aussi les droits)
 function BureauRoute({ session, children }) {
-  return session?.user.isBureau ? children : <Navigate to="/annuaire" replace />;
+  return session?.user.isBureau ? children : <Navigate to="/accueil" replace />;
 }
 
 // Wiki : tous les membres validés (pas les prospects)
 function MemberRoute({ session, children }) {
-  return session?.permissions.canViewDirectory ? children : <Navigate to="/annuaire" replace />;
+  return session?.permissions.canViewDirectory ? children : <Navigate to="/accueil" replace />;
 }
 
 // Galerie : bureau, actifs, alumni, honoraires L2 (droit calculé par l'API)
 function GalleryRoute({ session, children }) {
-  return session?.permissions.canViewGallery ? children : <Navigate to="/annuaire" replace />;
+  return session?.permissions.canViewGallery ? children : <Navigate to="/accueil" replace />;
 }
 
 // Sponsoring : bureau ou membres tagués « Sponsoring » (droit calculé par l'API)
 function SponsoringRoute({ session, children }) {
-  return session?.permissions.canAccessSponsoring ? children : <Navigate to="/annuaire" replace />;
+  return session?.permissions.canAccessSponsoring ? children : <Navigate to="/accueil" replace />;
 }
 
 export default function App() {
@@ -276,6 +278,7 @@ export default function App() {
               path="/signup"
               element={<PublicOnlyRoute token={token}><Signup onAuth={handleAuth} /></PublicOnlyRoute>}
             />
+            <Route path="/accueil" element={privateEl(<Accueil />)} />
             <Route path="/annuaire" element={privateEl(<Annuaire />)} />
             <Route path="/member/:id" element={privateEl(<MemberDetail />)} />
             <Route path="/profile" element={privateEl(<Profile />)} />
@@ -330,7 +333,7 @@ export default function App() {
                 </BureauRoute>
               )}
             />
-            <Route path="*" element={<Navigate to={token ? '/annuaire' : '/login'} replace />} />
+            <Route path="*" element={<Navigate to={token ? '/accueil' : '/login'} replace />} />
           </Routes>
         </Suspense>
       </PageBoundary>

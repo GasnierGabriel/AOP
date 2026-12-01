@@ -2732,3 +2732,116 @@ summary:focus-visible,
 .editor-toolbar .btn { text-transform: none; letter-spacing: 0; }
 .editor-toolbar-hint { margin-left: auto; }
 .editor-textarea.is-dragging { outline: 2px dashed var(--blue); outline-offset: 2px; background: #f3f6ff; }
+
+/* ============ Accueil : tableau de bord de l'asso ============ */
+.accueil { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.accueil-banner { align-items: center; }
+.accueil-banner h1 { margin: 0 0 6px; }
+.accueil-banner .accueil-date {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+.accueil-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+.accueil-banner-skeleton { min-height: 132px; }
+.accueil-banner-skeleton .skeleton-line { margin: 10px 0; max-width: 100%; }
+
+.accueil-section-title { margin: 0 0 12px; font-size: 0.85rem; color: rgba(255, 255, 255, 0.85); }
+.accueil-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
+.accueil-section-head .accueil-section-title { margin: 0; }
+.accueil-section-link { font-size: 0.85rem; }
+
+/* Indicateurs cliquables (mêmes cartes que la page Sponsoring) */
+.accueil-kpis { margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.kpi-link { color: var(--text); transition: background 0.2s, transform 0.2s; }
+.kpi-link:hover { background: rgba(255, 255, 255, 0.1); text-decoration: none; transform: translateY(-1px); }
+.kpi-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.accueil-kpis .kpi-sub { display: block; }
+
+/* Grille de cartes : 1 colonne sur téléphone, 2 ou 3 sur ordinateur selon la largeur disponible */
+.accueil-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.accueil-card { display: flex; flex-direction: column; min-width: 0; }
+.accueil-wide { grid-column: 1 / -1; min-width: 0; }
+.accueil-subtitle { margin: 18px 0 4px; font-size: 0.75rem; color: var(--muted); }
+.accueil-more { margin: auto 0 0; padding-top: 14px; font-size: 0.85rem; }
+
+.accueil-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -4px 0 6px; font-size: 0.85rem; }
+.accueil-count { padding: 2px 8px; border-radius: var(--radius); background: var(--surface-2); font-size: 0.75rem; font-weight: 600; }
+.accueil-count.is-overdue { background: var(--error-bg); color: var(--error); }
+.accueil-count.is-today,
+.accueil-count.is-soon { background: var(--orange-bg); color: var(--orange); }
+
+/* Listes (tâches, pages, relances…) */
+.accueil-list { margin: 0; padding: 0; list-style: none; }
+.accueil-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.accueil-item:first-child { border-top: 0; }
+.accueil-item-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.accueil-item-title { font-size: 0.9rem; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+a.accueil-item-title:hover { color: var(--link); }
+.accueil-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.75rem; }
+.accueil-item-meta .tag-pill { height: 20px; font-size: 0.72rem; }
+.accueil-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 1.1rem;
+}
+
+/* Pavé de date d'une échéance */
+.accueil-datechip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border-top: 3px solid var(--navy);
+  line-height: 1.1;
+}
+.accueil-datechip-day { font-size: 1.05rem; font-weight: 700; }
+.accueil-datechip-month { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.accueil-datechip.is-overdue { border-top-color: var(--red); background: var(--error-bg); color: var(--error); }
+.accueil-datechip.is-today,
+.accueil-datechip.is-soon { border-top-color: var(--orange); background: var(--orange-bg); color: var(--orange); }
+
+/* État vide d'une carte */
+.accueil-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 8px; text-align: center; }
+.accueil-empty > span { font-size: 1.8rem; line-height: 1; }
+.accueil-empty p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+/* Indicateurs dans une carte blanche (sponsoring) */
+.accueil-minikpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.accueil .card .kpi { border-left-color: var(--navy); }
+.accueil .card .kpi-alert { border-left-color: var(--red); }
+.accueil .card .kpi-warn { border-left-color: var(--orange); }
+.accueil .card .kpi-link:hover { background: var(--hover); }
+.accueil-minikpis .kpi { padding: 10px 12px; min-width: 0; }
+.accueil-minikpis .kpi-sub { display: block; font-size: 0.72rem; }
+.accueil-minikpis .kpi-value { font-size: 1.15rem; overflow-wrap: anywhere; }
+
+.accueil-albums { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.accueil-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+@media (max-width: 40em) {
+  .accueil { gap: 18px; }
+  .accueil-shortcuts { width: 100%; }
+  .accueil-shortcuts .btn { flex: 1 1 auto; }
+  .accueil-albums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .accueil-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .accueil-kpis .kpi-sub { font-size: 0.7rem; }
+}
