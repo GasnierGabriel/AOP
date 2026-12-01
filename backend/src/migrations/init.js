@@ -464,6 +464,22 @@ CREATE TABLE IF NOT EXISTS gallery_sync_state (
   updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 INSERT INTO gallery_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- Export quotidien du sponsoring vers Google Sheets : un enregistrement par export (automatique ou demandé)
+CREATE TABLE IF NOT EXISTS sponsoring_exports (
+  id            SERIAL PRIMARY KEY,
+  trigger       VARCHAR(10) NOT NULL DEFAULT 'auto' CHECK (trigger IN ('auto', 'manual')),
+  requested_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  export_date   DATE NOT NULL,                       -- jour de l'export (heure de Paris)
+  started_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at   TIMESTAMPTZ,
+  status        VARCHAR(10) NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'error')),
+  sponsor_count INTEGER,
+  file_id       VARCHAR(200),
+  archive_name  VARCHAR(200),
+  error         TEXT
+);
+CREATE INDEX IF NOT EXISTS sponsoring_exports_recent_idx ON sponsoring_exports (started_at DESC);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

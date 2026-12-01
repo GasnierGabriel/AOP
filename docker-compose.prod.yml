@@ -46,6 +46,9 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
       # Anciennes adresses encore servies aux assistants IA déjà connectés (ex : https://erp.arece.eu)
       LEGACY_PUBLIC_URLS: ${LEGACY_PUBLIC_URLS:-}
+      # Export quotidien du sponsoring vers un Google Sheets (dossier du Drive partagé ; vide = désactivé)
+      SPONSORING_EXPORT_FOLDER_ID: ${SPONSORING_EXPORT_FOLDER_ID:-}
+      SPONSORING_EXPORT_HOUR: ${SPONSORING_EXPORT_HOUR:-6}
       PORT: 3000
       # SSO Google Workspace (facultatif : désactivé tant que l'ID et le secret sont vides)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

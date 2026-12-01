@@ -14,6 +14,7 @@ const taskRoutes = require('./routes/tasks');
 const galleryRoutes = require('./routes/gallery');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
+const { startSponsoringExportScheduler } = require('./sponsoringExport');
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -84,6 +85,7 @@ waitForDatabase()
     console.log('✅ Schéma de base à jour');
     app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
+    startSponsoringExportScheduler({ loadSponsors: sponsoringRoutes.loadAllSponsors });
   })
   .catch((err) => {
     console.error('❌ Démarrage impossible (PostgreSQL ou migration)', err);

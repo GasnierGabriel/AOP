@@ -165,8 +165,20 @@ Un partenaire **signé doit avoir un rang** : Bronze, Argent, Or, Platine au dé
 en créer d'autres (bouton « Rangs », ou « + Nouveau rang… » dans la fiche), les renommer, changer
 leur couleur ou supprimer un rang non attribué.
 
+**Export Google Sheets quotidien** : chaque jour à `SPONSORING_EXPORT_HOUR` (6 h, heure de Paris), le backend
+réécrit le Google Sheets « Sponsoring – export Périclès (à jour) » du dossier `SPONSORING_EXPORT_FOLDER_ID`
+(Drive partagé Pôle Support › Sponsoring › S27 ; même lien chaque jour) : onglets Résumé, Partenaires, Contacts,
+Contreparties, valeurs écrites telles quelles (aucune formule). Une copie datée part dans le sous-dossier
+« Archives export Périclès » ; les copies de plus de `SPONSORING_EXPORT_ARCHIVE_DAYS` jours (90) vont à la corbeille.
+Jusqu'à 3 essais par jour en cas d'erreur Google ; journal dans la table `sponsoring_exports`. La page Sponsoring
+affiche le lien du fichier, le dernier export et un bouton « Exporter maintenant ».
+Mise en place : API Google Sheets activée sur le projet GCP, compte de service de Périclès (celui de la galerie,
+clé `GOOGLE_APPLICATION_CREDENTIALS`) ajouté au dossier comme **Gestionnaire de contenu**. Le fichier hérite des
+droits du dossier : toute personne qui voit le dossier voit les contacts et montants exportés.
+
 API : `GET /api/sponsoring/sponsors`, `POST /api/sponsoring/sponsors`,
-`PATCH` / `DELETE /api/sponsoring/sponsors/:id`, `GET /api/sponsoring/team` (responsables possibles).
+`PATCH` / `DELETE /api/sponsoring/sponsors/:id`, `GET /api/sponsoring/team` (responsables possibles),
+`GET` / `POST /api/sponsoring/export` (état de l'export / export immédiat).
 
 ### Galerie photos
 
