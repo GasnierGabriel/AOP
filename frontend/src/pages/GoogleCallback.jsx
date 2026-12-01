@@ -11,7 +11,7 @@ export default function GoogleCallback({ onAuth }) {
     window.history.replaceState(null, '', window.location.pathname);
     if (token) {
       onAuth(token);
-      navigate('/annuaire', { replace: true });
+      navigate('/accueil', { replace: true });
     } else {
       navigate('/login?google=failed', { replace: true });
     }

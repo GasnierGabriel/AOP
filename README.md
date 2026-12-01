@@ -126,6 +126,25 @@ Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.goog
   `partenaire_modifier`, `partenaire_ajouter_contact`, `partenaire_ajouter_contrepartie`, `contrepartie_marquer`.
   Ils appellent l'API de Périclès : mêmes validations que l'interface.
 
+### Accueil
+
+Page d'arrivée après connexion (`/accueil`, aussi derrière le logo et en tête du menu) : un tableau de bord de l'asso.
+Chaque bloc n'apparaît que si le membre y a droit ailleurs dans Périclès ; l'API ne renvoie rien d'autre.
+
+- **Tous les membres validés** : mot d'accueil et date, **mes tâches** (en retard, du jour, sous 3 jours, en cours),
+  **l'asso en chiffres** (membres visibles dans l'annuaire par statut, tâches ouvertes / en retard / faites ce mois-ci,
+  pages du wiki), **prochaines échéances** de l'asso (tâches sous 14 jours), dernières pages du wiki modifiées
+  et dernières tâches terminées.
+- **Galerie** (bureau, actifs, alumni, honoraires L2) : nombre de photos et derniers albums avec leur couverture (liens signés).
+- **Sponsoring** (bureau ou tag « Sponsoring ») : montant signé, négociations, relances et contreparties en retard,
+  prochaines relances.
+- **Bureau** : inscriptions en attente de validation (lien vers Gestion).
+- **Prospect** : seulement le message « compte en attente de validation ».
+
+API : `GET /api/accueil` (lecture seule, aucune table ajoutée). Calculs et filtrage des droits dans
+`backend/src/accueil.js`, testés par `backend/test/accueil.test.js`. Un bloc en panne (galerie, sponsoring, bureau)
+n'empêche pas l'affichage du reste (`errors` dans la réponse).
+
 ### Wiki
 
 Page **Wiki** pour tous les membres validés : des pages en **Markdown** (avec diagrammes **Mermaid** dans des blocs
@@ -276,6 +295,7 @@ les sortants en `alumni` à chaque rentrée).
 | POST    | `/api/auth/signup`            | — (mail perso ; LinkedIn et promo facultatifs) |
 | POST    | `/api/auth/login`             | — (refusé pour @arece.eu / @edu.ece.fr) |
 | GET     | `/api/auth/me`                | ✔    |
+| GET     | `/api/accueil`                | ✔ (tableau de bord ; blocs selon les droits, prospect : message d'attente seul) |
 | PUT     | `/api/auth/email` `{ email, currentPassword }` | ✔ |
 | PUT     | `/api/auth/password` `{ currentPassword, newPassword }` | ✔ (déconnecte les autres sessions) |
 | POST    | `/api/auth/logout`            | ✔    |

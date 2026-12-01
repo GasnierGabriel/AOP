@@ -37,7 +37,7 @@ export default function ReinitialiserMotDePasse({ onAuth }) {
     try {
       const { data } = await api.post('/auth/reset-password', { token, password: form.password });
       onAuth(data.token);
-      navigate('/annuaire', { replace: true });
+      navigate('/accueil', { replace: true });
     } catch (err) {
       if (err.response?.data?.code === 'INVALID_RESET_TOKEN') setStatus('invalid');
       setError(errorMessage(err, 'Impossible de changer le mot de passe'));
