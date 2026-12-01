@@ -17,6 +17,7 @@ const Gestion = lazy(() => import('./pages/Gestion'));
 const Connexion = lazy(() => import('./pages/Connexion'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const Sponsoring = lazy(() => import('./pages/Sponsoring'));
+const SponsoringHistorique = lazy(() => import('./pages/SponsoringHistorique'));
 const Taches = lazy(() => import('./pages/Taches'));
 const AutoriserAssistant = lazy(() => import('./pages/AutoriserAssistant'));
 const Wiki = lazy(() => import('./pages/Wiki'));
@@ -36,6 +37,7 @@ const PAGE_TITLES = [
   [/^\/profile/, 'Mon profil'],
   [/^\/connexion/, 'Informations de connexion'],
   [/^\/taches/, 'Tâches'],
+  [/^\/sponsoring\/historique/, 'Historique du sponsoring'],
   [/^\/sponsoring/, 'Sponsoring'],
   [/^\/gestion/, 'Gestion'],
   [/^\/wiki/, 'Wiki'],
@@ -309,6 +311,14 @@ export default function App() {
               element={privateEl(
                 <SponsoringRoute session={session}>
                   <Sponsoring session={session} onSessionChange={refreshSession} />
+                </SponsoringRoute>
+              )}
+            />
+            <Route
+              path="/sponsoring/historique"
+              element={privateEl(
+                <SponsoringRoute session={session}>
+                  <SponsoringHistorique />
                 </SponsoringRoute>
               )}
             />
