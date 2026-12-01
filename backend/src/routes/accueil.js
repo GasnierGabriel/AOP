@@ -167,6 +167,7 @@ router.get('/', async (req, res) => {
   });
   const base = { today, user: { firstName: accueil.firstName(user.full_name) } };
   if (!sections.member) return res.json(accueil.assembleDashboard(sections, base));
+  const layout = accueil.layoutFor(sections, await loadPrefs(user.id));
 
   const errors = [];
   const [member, gallery, sponsoring, bureau] = await Promise.all([
@@ -185,8 +186,29 @@ router.get('/', async (req, res) => {
       sponsoring,
       bureau,
     }),
+    layout,
     errors,
   });
+});
+
+async function loadPrefs(userId) {
+  const { rows } = await query('SELECT dashboard_prefs FROM users WHERE id = $1', [userId]);
+  return rows[0]?.dashboard_prefs || null;
+}
+
+// PUT /api/accueil/preferences { order, hidden } — disposition personnelle ; { reset: true } = disposition par défaut
+router.put('/preferences', async (req, res) => {
+  const user = req.user;
+  const sections = accueil.sectionsFor({
+    isBureau: user.is_bureau,
+    status: user.status,
+    canViewGallery: canViewGallery(user),
+    canAccessSponsoring: await hasSponsoringAccess(user),
+  });
+  if (!sections.member) return res.status(403).json({ error: 'Compte en attente de validation' });
+  const prefs = req.body?.reset ? null : accueil.normalizePrefs(req.body);
+  await query('UPDATE users SET dashboard_prefs = $2 WHERE id = $1', [user.id, prefs ? JSON.stringify(prefs) : null]);
+  res.json({ layout: accueil.layoutFor(sections, prefs) });
 });
 
 module.exports = router;

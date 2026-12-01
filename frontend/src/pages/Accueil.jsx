@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { API_BASE, errorMessage } from '../api';
 import TagPill from '../components/TagPill';
@@ -107,7 +107,7 @@ function Figures({ stats, galleryError }) {
     members.honorary && plural(members.honorary, 'honoraire'),
   ].filter(Boolean);
   return (
-    <section aria-labelledby="accueil-chiffres">
+    <section className="accueil-wide" aria-labelledby="accueil-chiffres">
       <h2 id="accueil-chiffres" className="accueil-section-title">
         L’asso en chiffres
       </h2>
@@ -467,6 +467,89 @@ function Albums({ albums, failed }) {
   );
 }
 
+// Personnalisation : ordre et visibilité des blocs, avec aperçu en direct sur la page pendant l'édition
+function Customizer({ draft, setDraft, onSave, onCancel, onReset, saving, error }) {
+  const listRef = useRef(null);
+  const move = (index, delta) => {
+    const next = [...draft];
+    const [item] = next.splice(index, 1);
+    next.splice(index + delta, 0, item);
+    setDraft(next);
+    // Le focus suit le bloc déplacé (même bouton, s'il est encore utilisable, sinon l'autre flèche)
+    const dir = delta < 0 ? 'up' : 'down';
+    requestAnimationFrame(() => {
+      const target =
+        listRef.current?.querySelector(`[data-move="${item.id}-${dir}"]:not(:disabled)`) ||
+        listRef.current?.querySelector(`[data-move="${item.id}-${dir === 'up' ? 'down' : 'up'}"]`);
+      target?.focus();
+    });
+  };
+  const toggle = (id) => setDraft(draft.map((b) => (b.id === id ? { ...b, visible: !b.visible } : b)));
+  const shown = draft.filter((b) => b.visible).length;
+
+  return (
+    <section className="card accueil-customizer" aria-labelledby="accueil-perso-titre">
+      <h2 id="accueil-perso-titre">Personnaliser l’accueil</h2>
+      <p className="muted small">
+        Choisis les blocs à afficher et leur ordre : l’aperçu se met à jour en dessous. Ta disposition suit ton compte, sur tous tes
+        appareils.
+      </p>
+      <ol className="accueil-customizer-list" ref={listRef}>
+        {draft.map((b, i) => (
+          <li key={b.id} className={b.visible ? '' : 'is-hidden'}>
+            <label className="accueil-customizer-label">
+              <input type="checkbox" checked={b.visible} onChange={() => toggle(b.id)} />
+              <span>{b.label}</span>
+            </label>
+            <span className="accueil-customizer-moves">
+              <button
+                type="button"
+                className="icon-btn"
+                data-move={`${b.id}-up`}
+                onClick={() => move(i, -1)}
+                disabled={i === 0}
+                aria-label={`Monter « ${b.label} »`}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                data-move={`${b.id}-down`}
+                onClick={() => move(i, 1)}
+                disabled={i === draft.length - 1}
+                aria-label={`Descendre « ${b.label} »`}
+              >
+                ↓
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="muted small" aria-live="polite">
+        {shown === 0 ? 'Aucun bloc affiché : seul le message d’accueil restera.' : `${shown} bloc${shown > 1 ? 's' : ''} affiché${shown > 1 ? 's' : ''} sur ${draft.length}.`}
+      </p>
+      {error && (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onReset} disabled={saving}>
+          Disposition par défaut
+        </button>
+        <span className="spacer" />
+        <button type="button" className="btn btn-outline btn-sm" onClick={onCancel} disabled={saving}>
+          Annuler
+        </button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={onSave} disabled={saving} aria-busy={saving}>
+          {saving ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Loading() {
   return (
     <div className="accueil" aria-busy="true">
@@ -501,9 +584,19 @@ function Loading() {
   );
 }
 
+const DEFAULT_LAYOUT = ['chiffres', 'mes-taches', 'echeances', 'bureau', 'sponsoring', 'wiki', 'terminees', 'albums'].map((id) => ({
+  id,
+  visible: true,
+}));
+
 export default function Accueil() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [draft, setDraft] = useState(null); // disposition en cours d'édition (null : pas d'édition)
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [notice, setNotice] = useState('');
+  const toggleRef = useRef(null);
 
   const load = useCallback(() => {
     setError('');
@@ -549,19 +642,76 @@ export default function Accueil() {
 
   const failed = new Set(data.errors || []);
   const { sections } = data;
+  const blocks = {
+    chiffres: () => <Figures stats={{ ...data.stats, today: data.today }} galleryError={failed.has('galerie')} />,
+    'mes-taches': () => <MyTasks myTasks={data.myTasks} today={data.today} />,
+    echeances: () => <Upcoming upcoming={data.upcoming} today={data.today} />,
+    bureau: () => sections.bureau && <Bureau bureau={data.bureau} failed={failed.has('bureau')} />,
+    sponsoring: () => sections.sponsoring && <Sponsoring sponsoring={data.sponsoring} failed={failed.has('sponsoring')} />,
+    wiki: () => <WikiRecent pages={data.activity.wiki} />,
+    terminees: () => <TasksDone tasks={data.activity.tasksDone} />,
+    albums: () => sections.gallery && <Albums albums={data.activity.albums} failed={failed.has('galerie')} />,
+  };
+  const layout = draft || data.layout || DEFAULT_LAYOUT;
+  const visible = layout.filter((b) => b.visible && blocks[b.id]);
+
+  const startEditing = () => {
+    setNotice('');
+    setSaveError('');
+    setDraft((data.layout || DEFAULT_LAYOUT).map((b) => ({ ...b })));
+  };
+  const stopEditing = (message = '') => {
+    setDraft(null);
+    setNotice(message);
+    requestAnimationFrame(() => toggleRef.current?.focus());
+  };
+  const save = async (body) => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const res = await api.put('/accueil/preferences', body);
+      setData((d) => ({ ...d, layout: res.data.layout }));
+      stopEditing(body.reset ? 'Disposition par défaut rétablie.' : 'Ton accueil est enregistré.');
+    } catch (err) {
+      setSaveError(errorMessage(err, "Impossible d'enregistrer la disposition"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="accueil">
       <Banner data={data} />
-      <Figures stats={{ ...data.stats, today: data.today }} galleryError={failed.has('galerie')} />
-      <div className="accueil-grid">
-        <MyTasks myTasks={data.myTasks} today={data.today} />
-        <Upcoming upcoming={data.upcoming} today={data.today} />
-        {sections.bureau && <Bureau bureau={data.bureau} failed={failed.has('bureau')} />}
-        {sections.sponsoring && <Sponsoring sponsoring={data.sponsoring} failed={failed.has('sponsoring')} />}
-        <WikiRecent pages={data.activity.wiki} />
-        <TasksDone tasks={data.activity.tasksDone} />
-        {sections.gallery && <Albums albums={data.activity.albums} failed={failed.has('galerie')} />}
+      <div className="accueil-toolbar">
+        <p className="accueil-notice muted small" role="status">
+          {notice}
+        </p>
+        {!draft && (
+          <button type="button" className="btn btn-outline btn-sm" ref={toggleRef} onClick={startEditing}>
+            ⚙ Personnaliser l’accueil
+          </button>
+        )}
       </div>
+      {draft && (
+        <Customizer
+          draft={draft}
+          setDraft={setDraft}
+          saving={saving}
+          error={saveError}
+          onCancel={() => stopEditing()}
+          onReset={() => save({ reset: true })}
+          onSave={() => save({ order: draft.map((b) => b.id), hidden: draft.filter((b) => !b.visible).map((b) => b.id) })}
+        />
+      )}
+      {visible.length > 0 ? (
+        <div className={`accueil-grid${draft ? ' is-previewing' : ''}`}>
+          {visible.map((b) => (
+            <Fragment key={b.id}>{blocks[b.id]()}</Fragment>
+          ))}
+        </div>
+      ) : (
+        <p className="muted empty-state">Tous les blocs sont masqués. Utilise « Personnaliser l’accueil » pour en réafficher.</p>
+      )}
     </div>
   );
 }

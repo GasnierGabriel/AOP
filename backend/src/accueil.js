@@ -43,6 +43,44 @@ function sectionsFor(rights = {}) {
 }
 
 /**
+ * Blocs du tableau de bord, dans l'ordre par défaut. section : droit nécessaire (voir sectionsFor).
+ * Un membre peut masquer ou réordonner les blocs ; il ne peut jamais en afficher un auquel il n'a pas droit.
+ */
+const DASHBOARD_BLOCKS = [
+  { id: 'chiffres', label: 'L’asso en chiffres', section: 'member' },
+  { id: 'mes-taches', label: 'Mes tâches', section: 'member' },
+  { id: 'echeances', label: 'Prochaines échéances', section: 'member' },
+  { id: 'bureau', label: 'Bureau : inscriptions', section: 'bureau' },
+  { id: 'sponsoring', label: 'Sponsoring', section: 'sponsoring' },
+  { id: 'wiki', label: 'Wiki : derniers changements', section: 'member' },
+  { id: 'terminees', label: 'Récemment terminé', section: 'member' },
+  { id: 'albums', label: 'Derniers albums', section: 'gallery' },
+];
+const BLOCK_IDS = new Set(DASHBOARD_BLOCKS.map((b) => b.id));
+
+/** Préférences enregistrées nettoyées : identifiants connus uniquement, sans doublon. */
+function normalizePrefs(raw) {
+  const list = (value) => [...new Set((Array.isArray(value) ? value : []).filter((id) => typeof id === 'string' && BLOCK_IDS.has(id)))];
+  return { order: list(raw?.order), hidden: list(raw?.hidden) };
+}
+
+/**
+ * Disposition affichée : blocs autorisés seulement, dans l'ordre choisi par le membre puis les autres (nouveaux blocs
+ * compris) dans l'ordre par défaut ; visible = false pour les blocs masqués.
+ */
+function layoutFor(sections, prefs) {
+  const { order, hidden } = normalizePrefs(prefs);
+  const allowed = DASHBOARD_BLOCKS.filter((b) => sections[b.section]);
+  const rank = (b) => {
+    const i = order.indexOf(b.id);
+    return i === -1 ? order.length + DASHBOARD_BLOCKS.indexOf(b) : i;
+  };
+  return allowed
+    .map((b) => ({ id: b.id, label: b.label, visible: !hidden.includes(b.id) }))
+    .sort((a, b) => rank(DASHBOARD_BLOCKS.find((x) => x.id === a.id)) - rank(DASHBOARD_BLOCKS.find((x) => x.id === b.id)));
+}
+
+/**
  * Réponse finale : ne garde que les blocs autorisés (défense en profondeur, même si un chargeur a tourné par erreur).
  * data = { user, today, myTasks, upcoming, stats: { members, tasks, wiki, gallery }, activity: { wiki, tasksDone, albums }, sponsoring, bureau }
  */
@@ -204,6 +242,9 @@ function galleryOverview(albums, limit = 4) {
 }
 
 module.exports = {
+  DASHBOARD_BLOCKS,
+  normalizePrefs,
+  layoutFor,
   TIME_ZONE,
   TASK_SOON_DAYS,
   COUNTERPART_SOON_DAYS,
