@@ -5,7 +5,8 @@ import ColorLabelsDialog from '../components/ColorLabelsDialog';
 import TagPill from '../components/TagPill';
 import TaskDialog from '../components/TaskDialog';
 import { PRIORITIES, PRIORITY_LABEL, TASK_STATUSES, assigneeName, dueState, isAssignedTo } from '../taskConfig';
-import { formatDate, initials } from '../utils';
+import { formatDate } from '../utils';
+import Avatar from '../components/Avatar';
 
 const DONE_PREVIEW = 20; // tâches faites affichées avant « Afficher les autres »
 const byPosition = (a, b) => a.position - b.position || a.id - b.id;
@@ -42,14 +43,13 @@ function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging }) {
         {task.assignees.length > 0 && (
           <span className="task-assignees">
             {task.assignees.map((a) => (
-              <span
+              <Avatar
                 key={a.userId ? `u${a.userId}` : `n${a.name}`}
+                url={a.avatarUrl}
+                name={assigneeName(a)}
                 className={`task-avatar ${a.userId ? '' : 'is-external'}`}
                 title={assigneeName(a) + (a.userId ? '' : ' (sans compte)')}
-                aria-hidden="true"
-              >
-                {initials(assigneeName(a))}
-              </span>
+              />
             ))}
             <span className="task-assignee-names">{task.assignees.map(assigneeName).join(', ')}</span>
           </span>

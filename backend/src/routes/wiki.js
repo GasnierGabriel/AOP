@@ -4,6 +4,7 @@ const { rateLimit } = require('express-rate-limit');
 const { query, pool } = require('../db');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const wikiImages = require('../wikiImages');
+const { avatarUrl } = require('../avatars');
 
 const router = express.Router();
 router.use(authenticateToken, requireMember);
@@ -56,7 +57,7 @@ const formatCategory = (r) => ({
 
 const PAGE_SELECT = `
   SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.emoji AS category_emoji,
-         cu.full_name AS created_by_name, uu.full_name AS updated_by_name
+         cu.full_name AS created_by_name, uu.full_name AS updated_by_name, uu.avatar_id AS updated_by_avatar
     FROM wiki_pages p
     JOIN wiki_categories c ON c.id = p.category_id
     LEFT JOIN users cu ON cu.id = p.created_by
@@ -69,7 +70,7 @@ function formatPage(r, { withContent = false } = {}) {
     slug: r.slug,
     category: { id: r.category_id, name: r.category_name, slug: r.category_slug, emoji: r.category_emoji },
     createdBy: r.created_by ? { id: r.created_by, fullName: r.created_by_name } : null,
-    updatedBy: r.updated_by ? { id: r.updated_by, fullName: r.updated_by_name } : null,
+    updatedBy: r.updated_by ? { id: r.updated_by, fullName: r.updated_by_name, avatarUrl: avatarUrl(r.updated_by_avatar) } : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     ...(withContent ? { content: r.content } : { excerpt: excerpt(r.content), cover: wikiImages.firstImage(r.content) }),

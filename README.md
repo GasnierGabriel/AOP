@@ -27,6 +27,17 @@ Sans la vitrine, ajouter `-f docker-compose.standalone.yml` : le service `web` p
 80/443, et Caddy obtient le certificat Let's Encrypt dès que `SITE_ADDRESS` est un nom de domaine
 pointant vers le serveur ; `REDIRECT_FROM=http://<ip>` redirige l'ancienne adresse vers `PUBLIC_URL`.
 
+### Photo de profil
+
+Chaque membre peut ajouter, changer ou retirer sa photo depuis **Mon profil** (JPEG, PNG, WebP, GIF, AVIF ou HEIC,
+15 Mo au plus, 20 envois par quart d'heure). Elle est recadrée en carré 512 px (centrée sur la zone la plus
+intéressante), convertie en WebP **sans métadonnées** (ni GPS ni appareil) et stockée dans la base (table
+`user_avatars`, `users.avatar_id`, donc dans les sauvegardes). Elle remplace les initiales dans l'annuaire, la fiche
+membre, Gestion, le Kanban et les pages du wiki. Le bureau peut retirer une photo inappropriée depuis la fiche du
+membre. Adresse : `/api/avatars/<uuid>`, au nom aléatoire et changé à chaque nouvelle photo, donnée seulement par les
+API qui montrent déjà ce membre (une balise `<img>` n'envoie pas la session).
+API : `POST` / `DELETE /api/annuaire/profile/avatar`, `DELETE /api/annuaire/members/:id/avatar` (bureau).
+
 ### Premier membre du bureau
 
 Toute inscription crée un compte `prospect` (aucun accès). Le bureau valide ensuite les

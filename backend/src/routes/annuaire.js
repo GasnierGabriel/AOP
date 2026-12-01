@@ -1,4 +1,7 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
+const avatars = require('../avatars');
+const { ImageError } = require('../wikiImages');
 const { query } = require('../db');
 const {
   userColumns,
@@ -314,6 +317,51 @@ router.delete('/members/:id/tags/:tagId', requireBureau, async (req, res) => {
 });
 
 // PUT /api/annuaire/profile — mise à jour de sa propre bio / ses réalisations / sa promo
+// POST /api/annuaire/profile/avatar — ma photo de profil (fichier brut, en-tête X-Filename facultatif)
+const avatarUploadLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `avatar-${req.user.id}`,
+  handler: (req, res) => res.status(429).json({ error: 'Trop d’envois de photo : réessaie dans quelques minutes.' }),
+});
+router.post(
+  '/profile/avatar',
+  avatarUploadLimit,
+  express.raw({ type: () => true, limit: avatars.MAX_INPUT_BYTES }),
+  async (req, res) => {
+    let filename = '';
+    try {
+      filename = decodeURIComponent(String(req.get('X-Filename') || '')).slice(0, 255);
+    } catch {
+      filename = '';
+    }
+    try {
+      const avatarUrl = await avatars.setAvatar(req.user.id, req.body, filename);
+      res.status(201).json({ avatarUrl });
+    } catch (err) {
+      if (err instanceof ImageError) return res.status(400).json({ error: err.message });
+      throw err;
+    }
+  }
+);
+
+// DELETE /api/annuaire/profile/avatar — retirer ma photo
+router.delete('/profile/avatar', async (req, res) => {
+  await avatars.removeAvatar(req.user.id);
+  res.status(204).end();
+});
+
+// DELETE /api/annuaire/members/:id/avatar — le bureau retire la photo d'un membre (photo inappropriée)
+router.delete('/members/:id/avatar', requireBureau, async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
+  if (!(await userExists(id))) return res.status(404).json({ error: 'Membre introuvable' });
+  await avatars.removeAvatar(id);
+  res.status(204).end();
+});
+
 router.put('/profile', async (req, res) => {
   const { bio, achievements } = req.body || {};
   const promo = req.body?.promo === undefined ? undefined : cleanPromo(req.body.promo);

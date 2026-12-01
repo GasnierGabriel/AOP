@@ -6,7 +6,7 @@ import TagList from '../components/TagList';
 import TagPicker from '../components/TagPicker';
 import TagPill from '../components/TagPill';
 import { formatRank } from '../catalog';
-import { initials } from '../utils';
+import Avatar from '../components/Avatar';
 
 const FILTERS = [
   { key: 'all', label: 'Tous' },
@@ -95,7 +95,7 @@ function MemberRow({ member }) {
     <tr className="member-row" onClick={() => navigate(`/member/${member.id}`)}>
       <td className="col-name">
         <div className="member-cell">
-          <div className="avatar avatar-sm">{initials(member.fullName)}</div>
+          <Avatar url={member.avatarUrl} name={member.fullName} className="avatar avatar-sm" />
           <Link to={`/member/${member.id}`} onClick={(e) => e.stopPropagation()}>
             {member.fullName}
           </Link>

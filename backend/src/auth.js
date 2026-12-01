@@ -18,6 +18,7 @@ const USER_FIELDS = [
   'id', 'email', 'full_name', 'linkedin_url', 'status',
   'is_bureau', 'level', 'promo', 'created_at', 'updated_at',
   'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned',
+  'avatar_id',
 ];
 
 // Adresses de l'école / de l'asso refusées comme identifiant : on demande un mail perso,

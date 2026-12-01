@@ -1,6 +1,7 @@
 // Kanban des tâches de l'asso : tous les membres validés voient, créent, modifient et déplacent les tâches.
 // Suppression d'une tâche : son auteur ou le bureau. Pôles : gérés par le bureau.
 const express = require('express');
+const { avatarUrl } = require('../avatars');
 const { query, pool } = require('../db');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const { notifyTaskAssignedLater } = require('../notifications/taskAssigned');
@@ -42,13 +43,13 @@ async function assigneesByTask(taskIds) {
   const map = new Map(taskIds.map((id) => [id, []]));
   if (taskIds.length === 0) return map;
   const { rows } = await query(
-    `SELECT a.task_id, a.user_id, a.name, u.full_name
+    `SELECT a.task_id, a.user_id, a.name, u.full_name, u.avatar_id
        FROM task_assignees a LEFT JOIN users u ON u.id = a.user_id
       WHERE a.task_id = ANY($1::int[]) ORDER BY a.position, a.id`,
     [taskIds]
   );
   for (const r of rows) {
-    map.get(r.task_id)?.push(r.user_id ? { userId: r.user_id, fullName: r.full_name } : { name: r.name });
+    map.get(r.task_id)?.push(r.user_id ? { userId: r.user_id, fullName: r.full_name, avatarUrl: avatarUrl(r.avatar_id) } : { name: r.name });
   }
   return map;
 }

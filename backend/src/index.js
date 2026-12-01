@@ -8,6 +8,7 @@ const { runMigrations } = require('./migrations/init');
 const authRoutes = require('./routes/auth');
 const googleRoutes = require('./routes/google');
 const annuaireRoutes = require('./routes/annuaire');
+const avatarRoutes = require('./routes/avatars');
 const sponsoringRoutes = require('./routes/sponsoring');
 const wikiRoutes = require('./routes/wiki');
 const taskRoutes = require('./routes/tasks');
@@ -42,6 +43,7 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth/google', googleRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/annuaire', annuaireRoutes);
+app.use('/api/avatars', avatarRoutes);
 app.use('/api/sponsoring', sponsoringRoutes);
 app.use('/api/wiki', wikiRoutes);
 app.use('/api/tasks', taskRoutes);
