@@ -68,6 +68,16 @@ Activer le SSO Google :
 3. Renseigner `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans `.env`, puis redémarrer le backend.
    Le bouton Google reste masqué tant qu'ils sont vides.
 
+### Dépendances entre tâches et vue « Carte »
+
+Dans la fenêtre d'une tâche, **Dépend de** liste les tâches à terminer avant elle (recherche par titre, 20 au plus).
+Tant que l'une d'elles n'est pas faite, la carte du Kanban porte l'étiquette **Bloquée**. Le serveur refuse qu'une
+tâche dépende d'elle-même ou un lien qui créerait une boucle (le message cite la boucle) ; supprimer une tâche retire
+ses liens. Le bouton **Carte** (`/taches?vue=carte`) dessine les chaînes de tâches liées, de gauche (à faire d'abord)
+à droite : liens orange tant que le prérequis bloque la suite, gris une fois fait. Les filtres du Kanban s'appliquent :
+une chaîne apparaît si l'une de ses tâches est retenue, les autres tâches de la chaîne sont estompées.
+Table `task_dependencies` ; API : champ `dependsOn` (liste d'ids) en lecture et en écriture sur `/api/tasks`.
+
 ### Relance des tâches en retard (mail)
 
 Chaque matin à partir de 8 h (heure de Paris, `TASK_REMINDER_HOUR`), chaque responsable inscrit reçoit **un seul
