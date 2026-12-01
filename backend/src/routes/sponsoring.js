@@ -4,6 +4,7 @@ const { query, pool } = require('../db');
 const { authenticateToken } = require('../auth');
 const { SPONSORING_TAG, requireSponsoring } = require('../sponsoring');
 const sponsoringExport = require('../sponsoringExport');
+const sponsorHistory = require('../sponsorHistory');
 
 const router = express.Router();
 router.use(authenticateToken, requireSponsoring);
@@ -346,6 +347,11 @@ async function loadAllSponsors() {
 
 router.get('/sponsors', async (req, res) => {
   res.json({ sponsors: await loadAllSponsors() });
+});
+
+// GET /api/sponsoring/history — saisons passées (reconstituées depuis le Drive), en lecture seule
+router.get('/history', async (req, res) => {
+  res.json(await sponsorHistory.listHistory());
 });
 
 // GET /api/sponsoring/export — export quotidien vers Google Sheets : réglages, dernier export, lien du fichier

@@ -176,9 +176,17 @@ Mise en place : API Google Sheets activée sur le projet GCP, compte de service 
 clé `GOOGLE_APPLICATION_CREDENTIALS`) ajouté au dossier comme **Gestionnaire de contenu**. Le fichier hérite des
 droits du dossier : toute personne qui voit le dossier voit les contacts et montants exportés.
 
+**Saisons précédentes** (`/sponsoring/historique`, bouton « Saisons précédentes ») : historique S23 → S26 en lecture
+seule, séparé du suivi en cours (tables `sponsor_history_seasons` et `sponsor_history`). Par saison : montant signé
+connu, partenaires par rang, fiches filtrables (statut, recherche) avec contacts, contreparties, notes, liens vers les
+pièces du Drive et un niveau de fiabilité (pièce signée, fichier de suivi, déduit) ; tableau « partenaires au fil des
+saisons ». Les données ont été reconstituées depuis le Drive (suivis S23, S24, S26, conventions, reçus fiscaux, reçus de
+don, partner boards) et s'importent depuis un JSON **non versionné** (coordonnées de contacts) :
+`node src/scripts/import-sponsor-history.js fichier.json` (idempotent : une fiche par partenaire et par saison).
+
 API : `GET /api/sponsoring/sponsors`, `POST /api/sponsoring/sponsors`,
 `PATCH` / `DELETE /api/sponsoring/sponsors/:id`, `GET /api/sponsoring/team` (responsables possibles),
-`GET` / `POST /api/sponsoring/export` (état de l'export / export immédiat).
+`GET` / `POST /api/sponsoring/export` (état de l'export / export immédiat), `GET /api/sponsoring/history` (saisons passées).
 
 ### Galerie photos
 

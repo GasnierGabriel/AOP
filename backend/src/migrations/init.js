@@ -480,6 +480,36 @@ CREATE TABLE IF NOT EXISTS sponsoring_exports (
   error         TEXT
 );
 CREATE INDEX IF NOT EXISTS sponsoring_exports_recent_idx ON sponsoring_exports (started_at DESC);
+
+-- Historique du sponsoring des saisons passées (S23…), reconstitué depuis le Drive, séparé du suivi en cours
+CREATE TABLE IF NOT EXISTS sponsor_history_seasons (
+  code       VARCHAR(10) PRIMARY KEY,            -- « S24 »
+  label      VARCHAR(80) NOT NULL,               -- « Saison 24 »
+  period     VARCHAR(20) NOT NULL,               -- « 2023-2024 »
+  sources    JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ title, url }] fichiers du Drive
+  notes      TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS sponsor_history (
+  id                SERIAL PRIMARY KEY,
+  season            VARCHAR(10) NOT NULL REFERENCES sponsor_history_seasons(code) ON DELETE CASCADE,
+  name              VARCHAR(200) NOT NULL,
+  status            VARCHAR(20) NOT NULL CHECK (status IN ('to_contact', 'contacted', 'negotiation', 'signed', 'declined')),
+  tier              VARCHAR(40),
+  contribution_type VARCHAR(20) CHECK (contribution_type IS NULL OR contribution_type IN ('money', 'material', 'service', 'mixed')),
+  amount            NUMERIC(10, 2) CHECK (amount IS NULL OR amount >= 0),
+  amount_details    TEXT,
+  contacts          JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ name, role, email, phone }]
+  counterparts      JSONB NOT NULL DEFAULT '[]'::jsonb, -- [« Logo sur la voiture », …]
+  owner             VARCHAR(200),                        -- membre qui suivait le partenaire
+  origin            VARCHAR(200),                        -- comment le contact a été trouvé
+  first_contact     DATE,
+  notes             TEXT,
+  confidence        VARCHAR(10) NOT NULL DEFAULT 'suivi' CHECK (confidence IN ('document', 'suivi', 'deduit')),
+  sources           JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sponsor_history_season_name_idx ON sponsor_history (season, LOWER(name));
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

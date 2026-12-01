@@ -1621,6 +1621,113 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 .sponsor-export-ok { margin-top: 4px !important; color: #7fd69b; }
 .sponsor-export-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* Historique du sponsoring (saisons passées) */
+.history-intro {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--red);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  line-height: 1.6;
+}
+.history-intro strong { color: var(--white); font-weight: 600; }
+.history-seasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.history-season-head { margin-bottom: 12px; }
+.history-season-head h2 { margin-bottom: 2px; }
+.history-season-head p { margin: 2px 0; }
+.history-sources a { color: var(--white); }
+.history-entries { display: flex; flex-direction: column; gap: 8px; margin: 0 0 32px; padding: 0; list-style: none; }
+.history-entry {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.history-entry summary,
+.history-entry-plain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.history-entry-plain { cursor: default; }
+.history-entry summary::-webkit-details-marker { display: none; }
+.history-entry summary::before {
+  content: '›';
+  display: inline-block;
+  width: 10px;
+  color: var(--muted);
+  font-weight: 700;
+  transition: transform 0.15s;
+}
+.history-entry details[open] > summary::before { transform: rotate(90deg); }
+.history-entry summary:hover { background: rgba(255, 255, 255, 0.04); }
+.history-entry summary:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.history-entry-name { font-weight: 600; margin-right: auto; }
+.status-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--status-bg);
+  color: var(--status);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.history-tier {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--tier);
+  border-radius: 999px;
+  color: var(--white);
+  background: color-mix(in srgb, var(--tier) 35%, transparent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.history-contribution { font-size: 0.82rem; color: var(--white); white-space: nowrap; }
+.history-confidence {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.confidence-document { background: rgba(47, 163, 90, 0.2); color: #8fe0aa; }
+.confidence-suivi { background: rgba(79, 140, 255, 0.18); color: #a9c6ff; }
+.confidence-deduit { background: rgba(255, 179, 71, 0.16); color: #ffcf8a; }
+.history-entry-body { padding: 0 14px 14px 32px; font-size: 0.88rem; }
+.history-entry-body h4 { margin: 12px 0 4px; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.history-amount-details { margin: 0 0 8px; color: var(--white); }
+.history-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+.history-facts dt { color: var(--muted); }
+.history-facts dd { margin: 0; }
+.history-contacts,
+.history-list { margin: 0; padding-left: 18px; }
+.history-contacts li,
+.history-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.history-contacts a { color: var(--white); }
+.history-notes { margin: 10px 0 0; color: var(--muted); white-space: pre-line; }
+.history-loyalty { padding: 20px; }
+.history-table-wrap { overflow-x: auto; }
+.history-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.history-table th,
+.history-table td { padding: 8px 10px; border-bottom: 1px solid #e3e6ec; text-align: center; }
+.history-table thead th { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--grey); }
+.history-table tbody th { text-align: left; font-weight: 600; white-space: nowrap; }
+.history-table .history-tier { color: var(--navy); background: color-mix(in srgb, var(--tier) 25%, white); }
+.history-amount { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 40em) {
+  .history-entry-name { flex-basis: 100%; }
+  .history-entry-body { padding-left: 14px; }
+}
+
 /* Couleurs du pipeline */
 .status-to_contact { --status: #8a93a6; --status-bg: #eef0f4; }
 .status-contacted { --status: #2563c9; --status-bg: #e6eefb; }

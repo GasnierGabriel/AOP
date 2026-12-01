@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import SponsorDialog from '../components/SponsorDialog';
 import TagPill from '../components/TagPill';
@@ -226,6 +226,9 @@ export default function Sponsoring({ session, onSessionChange }) {
           <p className="muted">Suivi des partenaires · bureau et pôle Sponsoring</p>
         </div>
         <div className="wiki-header-actions">
+          <Link to="/sponsoring/historique" className="btn btn-outline btn-sm">
+            Saisons précédentes
+          </Link>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => setTiersOpen(true)}>
             Rangs
           </button>
