@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react
 import api, { TOKEN_KEY } from './api';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ConfirmProvider } from './components/ConfirmProvider';
-import Sidebar, { navRights } from './components/Sidebar';
+import Sidebar, { Icon, navRights } from './components/Sidebar';
 import Login from './pages/Login';
 
 // Pages chargées à la demande : la première visite ne télécharge que ce qui est affiché
@@ -147,7 +147,10 @@ function AppShell({ session, onLogout, children }) {
             )}
             <button type="button" className="btn btn-outline btn-sm" onClick={onLogout} aria-label="Déconnexion">
               <span className="label-long">Déconnexion</span>
-              <span className="label-short" aria-hidden="true">⏻</span>
+              {/* Icône dessinée : le caractère ⏻ n'existe pas dans toutes les polices des téléphones */}
+              <span className="label-short">
+                <Icon name="logout" className="btn-icon" />
+              </span>
             </button>
           </div>
         </div>

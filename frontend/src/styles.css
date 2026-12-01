@@ -265,6 +265,11 @@ a:hover {
   flex: 1;
   flex-direction: column;
   min-width: 0; /* les tableaux larges défilent dans la page au lieu d'élargir la mise en page */
+  /* Rien ne déborde à droite de la page. Sans cela, un élément positionné (ex : texte réservé aux lecteurs
+     d'écran dans une zone qui défile) élargit le document sur mobile : la page se dézoome et les fenêtres
+     s'ouvrent hors de l'écran. « clip » ne crée pas de zone de défilement : les éléments collants marchent. */
+  position: relative;
+  overflow-x: clip;
 }
 .app-main > .container { flex: 1; }
 
@@ -416,6 +421,7 @@ a:hover {
 }
 
 .label-short { display: none; }
+.btn-icon { display: block; width: 18px; height: 18px; }
 .menu-toggle {
   display: none;
   position: relative;
@@ -1920,6 +1926,7 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Tâches : Kanban */
 .taches .page-header { margin-bottom: 16px; }
 .kanban {
+  position: relative; /* contient les textes pour lecteurs d'écran des cartes (sinon ils sortent de la zone qui défile) */
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
