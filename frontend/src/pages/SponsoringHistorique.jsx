@@ -12,6 +12,7 @@ const CONFIDENCE = {
   suivi: { label: 'Fichier de suivi', title: 'Information tirée du tableau de suivi de la saison' },
   deduit: { label: 'Déduit', title: 'Reconstitué à partir d’indices (logo, dossier, présentation) : à confirmer' },
 };
+const FILTER_ORDER = ['signed', 'negotiation', 'contacted', 'declined', 'to_contact'];
 const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -309,7 +310,7 @@ export default function SponsoringHistorique() {
                 <button type="button" className={`filter ${status === 'all' ? 'filter-active' : ''}`} onClick={() => update({ statut: 'all' })}>
                   Tous <span className="filter-count">{season.stats.count}</span>
                 </button>
-                {[...SPONSOR_STATUSES].reverse().map((s) => (
+                {FILTER_ORDER.map((key) => SPONSOR_STATUSES.find((s) => s.key === key)).map((s) => (
                   <button
                     key={s.key}
                     type="button"
