@@ -45,6 +45,7 @@ export default function MemberDetail() {
   }, [id]);
 
   const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/annuaire'));
+  const currentRoles = member ? member.roles.filter((role) => role.isCurrent) : [];
 
   return (
     <>
@@ -57,40 +58,70 @@ export default function MemberDetail() {
 
       {member && (
         <div className="detail">
-          <div className="card detail-header">
-            <div className="avatar-editor">
-              <Avatar url={member.avatarUrl} name={member.fullName} className="avatar avatar-lg" />
-              {canManageTags && member.avatarUrl && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={removeAvatar}>
-                  Retirer la photo
-                </button>
+          <div className="card member-hero">
+            <div className="member-hero-banner" aria-hidden="true" />
+            <div className="member-hero-main">
+              <div className="member-hero-photo">
+                <Avatar url={member.avatarUrl} name={member.fullName} className="avatar member-hero-avatar" />
+                {canManageTags && member.avatarUrl && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={removeAvatar}>
+                    Retirer la photo
+                  </button>
+                )}
+              </div>
+              <div className="member-hero-identity">
+                <h1>{member.fullName}</h1>
+                <StatusBadge status={member.status} isBureau={member.isBureau} />
+                {canManageTags ? (
+                  <MemberTags
+                    memberId={member.id}
+                    tags={member.tags}
+                    onChange={(tags) => setMember((prev) => ({ ...prev, tags }))}
+                  />
+                ) : (
+                  <TagList tags={member.tags} />
+                )}
+              </div>
+              {member.linkedinUrl && (
+                <a
+                  className="btn btn-primary member-hero-linkedin"
+                  href={member.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  LinkedIn ↗
+                </a>
               )}
             </div>
-            <div className="detail-identity">
-              <h1>{member.fullName}</h1>
-              <StatusBadge status={member.status} isBureau={member.isBureau} />
-              {canManageTags ? (
-                <MemberTags
-                  memberId={member.id}
-                  tags={member.tags}
-                  onChange={(tags) => setMember((prev) => ({ ...prev, tags }))}
-                />
-              ) : (
-                <TagList tags={member.tags} />
-              )}
-              <p className="muted">
-                <Email address={member.email} link />
-                {member.promo && <> · Promo {member.promo}</>}
-              </p>
-            </div>
-            {member.linkedinUrl && (
-              <a className="btn btn-primary" href={member.linkedinUrl} target="_blank" rel="noopener noreferrer">
-                LinkedIn ↗
-              </a>
-            )}
+            <dl className="member-facts">
+              <div className="member-fact member-fact-wide">
+                <dt>E-mail</dt>
+                <dd>
+                  <Email address={member.email} link />
+                </dd>
+              </div>
+              <div className="member-fact">
+                <dt>Promo</dt>
+                <dd>{member.promo || <span className="muted">Non renseignée</span>}</dd>
+              </div>
+              <div className="member-fact">
+                <dt>Rôle actuel</dt>
+                <dd>
+                  {currentRoles.length > 0 ? (
+                    currentRoles.map((role) => role.name).join(' · ')
+                  ) : (
+                    <span className="muted">Aucun</span>
+                  )}
+                </dd>
+              </div>
+              <div className="member-fact">
+                <dt>Compétitions</dt>
+                <dd>{member.competitions.length}</dd>
+              </div>
+            </dl>
           </div>
 
-          <div className="detail-grid">
+          <div className="detail-grid member-sections">
             <section className="card">
               <h2>Rôles</h2>
               {canEditCareer ? (
