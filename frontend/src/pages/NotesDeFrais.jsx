@@ -178,7 +178,6 @@ export default function NotesDeFrais({ session, onSessionChange }) {
   }, [load]);
   useEffect(() => {
     if (params.get('nouvelle') || params.get('note')) updateParams({ nouvelle: null, note: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
