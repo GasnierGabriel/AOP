@@ -119,13 +119,20 @@ export default function Tresorerie() {
     const seasons = seasonsOf(data.operations, today());
     const season = seasons.find((s) => s.key === seasonKey) || null; // null : toutes les périodes
     const inSeason = (o) => !season || (o.date >= season.start && o.date <= season.end);
-    return { accounts, categories, poles, sponsors, seasons, season, inSeason, running: runningBalances(data.accounts, data.operations) };
+    // Virements : compte d'en face de chaque côté
+    const peer = new Map();
+    for (const o of data.operations) {
+      if (!o.transferGroup) continue;
+      const other = data.operations.find((x) => x.transferGroup === o.transferGroup && x.id !== o.id);
+      if (other) peer.set(o.id, accounts.get(other.accountId)?.name);
+    }
+    return { accounts, categories, poles, sponsors, seasons, season, inSeason, peer, running: runningBalances(data.accounts, data.operations) };
   }, [data, seasonKey]);
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
   if (!data || !derived) return <p className="muted">Chargement…</p>;
 
-  const { accounts, categories, poles, sponsors, seasons, season, inSeason, running } = derived;
+  const { accounts, categories, poles, sponsors, seasons, season, inSeason, peer, running } = derived;
   const activeAccounts = data.accounts.filter((a) => !a.archived);
   const shownAccounts = accountFilter ? data.accounts.filter((a) => String(a.id) === accountFilter) : activeAccounts;
   const sum = (list, f) => list.reduce((s, x) => s + toCents(f(x)), 0) / 100;
@@ -228,6 +235,7 @@ export default function Tresorerie() {
                 className={`kpi kpi-button ${accountFilter ? '' : 'is-active'}`}
                 onClick={() => updateParams({ compte: null })}
                 aria-pressed={!accountFilter}
+                title="Voir tous les comptes"
               >
                 <span className="kpi-label">Total des comptes</span>
                 <strong className={`kpi-value ${total < 0 ? 'is-negative' : ''}`}>{formatMoney(total)}</strong>
@@ -428,7 +436,12 @@ export default function Tresorerie() {
                         <td className="col-date">{formatDate(o.date)}</td>
                         <td className="col-label">
                           <strong>{o.label}</strong>
-                          {o.transferGroup && <span className="treasury-transfer"> · virement entre comptes</span>}
+                          {o.transferGroup && (
+                            <span className="treasury-transfer">
+                              {' '}
+                              · {o.amount < 0 ? 'vers' : 'depuis'} {peer.get(o.id) || 'un autre compte'}
+                            </span>
+                          )}
                           {o.notes && <span className="muted small treasury-notes">{o.notes}</span>}
                         </td>
                         <td>

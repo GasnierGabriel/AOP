@@ -3095,7 +3095,18 @@ a.accueil-item-title:hover { color: var(--link); }
   font-weight: 600;
   cursor: pointer;
 }
-.direction-option input { margin: 0; }
+.direction-option input { width: auto; margin: 0; flex: none; }
+/* Libellés de formulaire en ligne (et non en colonne, en majuscules) pour les choix et cases à cocher */
+.form label.direction-option,
+.form label.checkbox-line {
+  flex-direction: row;
+  align-items: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.form label.checkbox-line { align-items: flex-start; font-weight: 500; margin-bottom: 0; }
 .direction-option.is-in.is-checked { border-color: #0b9a6d; background: #e7f6f0; }
 .direction-option.is-out.is-checked { border-color: #d9480f; background: #fdefe7; }
 .treasury-direction:disabled .direction-option { cursor: default; opacity: 0.7; }
