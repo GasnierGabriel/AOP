@@ -249,7 +249,18 @@ function createExporter({
 
   const ensureFolder = async (parentId, name) => (await findOrCreate(parentId, name, FOLDER_MIME)).id;
 
-  return { run, runTabs, upload, ensureFolder, parisDay, label };
+  /** Fichier du Drive : { exists, size } (exists = false s'il est introuvable ou à la corbeille). */
+  async function fileInfo(fileId) {
+    try {
+      const f = await call('GET', `${driveUrl}/files/${encodeURIComponent(fileId)}`, { params: { ...inSharedDrive, fields: 'id,trashed,size' } });
+      return { exists: !f.trashed, size: f.size === undefined ? null : Number(f.size) };
+    } catch (err) {
+      if (err instanceof ExportError && /Google 404/.test(err.message)) return { exists: false, size: null };
+      throw err;
+    }
+  }
+
+  return { run, runTabs, upload, ensureFolder, fileInfo, parisDay, label };
 }
 
 module.exports = { ExportError, createGoogleClient, createExporter, SPONSORING_TARGET };

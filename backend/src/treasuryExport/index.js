@@ -99,7 +99,7 @@ async function uploadReceipts(exporter, folderId) {
   const { rows: pending } = await query(
     `SELECT f.id, f.report_id, f.filename, f.mime, r.reference, r.submitter_name, r.title, r.drive_folder_id
        FROM expense_report_files f JOIN expense_reports r ON r.id = f.report_id
-      WHERE f.drive_file_id IS NULL ORDER BY r.id, f.created_at`
+      WHERE f.drive_file_id IS NULL AND f.data IS NOT NULL ORDER BY r.id, f.created_at`
   );
   if (pending.length === 0) return 0;
   const root = await exporter.ensureFolder(folderId, RECEIPTS_FOLDER);
@@ -119,6 +119,34 @@ async function uploadReceipts(exporter, folderId) {
     uploaded += 1;
   }
   return uploaded;
+}
+
+// Justificatifs retirés du serveur : note clôturée (remboursée ou refusée) depuis RECEIPT_RETENTION_DAYS jours,
+// copie présente dans le Drive (vérifiée juste avant : pas à la corbeille, même taille). Sinon, rien n'est retiré.
+const RECEIPT_RETENTION_DAYS = Math.max(30, Number(process.env.EXPENSE_RECEIPT_RETENTION_DAYS) || 90);
+
+async function archiveOldReceipts(exporter) {
+  const { rows } = await query(
+    `SELECT f.id, f.drive_file_id, f.size FROM expense_report_files f JOIN expense_reports r ON r.id = f.report_id
+      WHERE f.data IS NOT NULL AND f.drive_file_id IS NOT NULL AND r.status IN ('paid', 'rejected')
+        AND r.decided_at < NOW() - ($1 || ' days')::interval
+      ORDER BY f.created_at LIMIT 500`,
+    [String(RECEIPT_RETENTION_DAYS)]
+  );
+  let archived = 0;
+  let missing = 0;
+  for (const f of rows) {
+    const info = await exporter.fileInfo(f.drive_file_id);
+    if (!info.exists || (info.size !== null && info.size !== Number(f.size))) {
+      // Copie absente ou différente : on la refera au prochain export, le fichier reste sur le serveur
+      await query('UPDATE expense_report_files SET drive_file_id = NULL WHERE id = $1', [f.id]);
+      missing += 1;
+      continue;
+    }
+    await query('UPDATE expense_report_files SET data = NULL, archived_at = NOW() WHERE id = $1 AND drive_file_id = $2', [f.id, f.drive_file_id]);
+    archived += 1;
+  }
+  return { archived, missing };
 }
 
 /* ---------- Export ---------- */
@@ -143,6 +171,7 @@ async function runExport({ trigger = 'auto', userId = null, now = new Date() } =
         { folderId: FOLDER_ID, now }
       );
       const receipts = await uploadReceipts(exporters.expenses, FOLDER_ID);
+      const cleanup = await archiveOldReceipts(exporters.expenses);
       const expenses = await loadExpenses();
       for (const r of expenses.reports) r.folder_url = r.drive_folder_id ? folderUrl(r.drive_folder_id) : '';
       const e = await exporters.expenses.runTabs(expenseTabs(expenses, { updatedLabel, sourceUrl: `${PUBLIC_URL}/notes-de-frais` }), {
@@ -150,16 +179,17 @@ async function runExport({ trigger = 'auto', userId = null, now = new Date() } =
         now,
       });
       const notTrashed = (t.notTrashed || 0) + (e.notTrashed || 0);
-      const warning = notTrashed
-        ? `${notTrashed} ancienne(s) copie(s) non mise(s) à la corbeille : donner le rôle « Gestionnaire de contenu » au compte de service sur le dossier`
-        : null;
+      const warnings = [];
+      if (notTrashed) warnings.push(`${notTrashed} ancienne(s) copie(s) non mise(s) à la corbeille : donner le rôle « Gestionnaire de contenu » au compte de service sur le dossier`);
+      if (cleanup.missing) warnings.push(`${cleanup.missing} justificatif(s) introuvable(s) dans le Drive : recopiés au prochain export, gardés sur le serveur`);
+      const warning = warnings.length ? warnings.join(' ; ') : null;
       await query(
         `UPDATE treasury_exports SET status = 'ok', finished_at = NOW(), treasury_file_id = $2, expenses_file_id = $3,
                 operation_count = $4, report_count = $5, receipts_uploaded = $6, warning = $7 WHERE id = $1`,
         [id, t.fileId, e.fileId, treasury.operations.length, expenses.reports.length, receipts, warning]
       );
       console.log(
-        `📤 Export trésorerie (${trigger}) : ${treasury.operations.length} opération(s), ${expenses.reports.length} note(s) de frais, ${receipts} justificatif(s) copié(s)${warning ? ` ; ${warning}` : ''}`
+        `📤 Export trésorerie (${trigger}) : ${treasury.operations.length} opération(s), ${expenses.reports.length} note(s) de frais, ${receipts} justificatif(s) copié(s), ${cleanup.archived} retiré(s) du serveur${warning ? ` ; ${warning}` : ''}`
       );
     } catch (err) {
       console.error(`📤 Export trésorerie (${trigger}) : échec`, err.message);
@@ -237,4 +267,4 @@ function startTreasuryExportScheduler() {
   setInterval(tick, CHECK_EVERY_MS).unref();
 }
 
-module.exports = { runExport, exportStatus, isRunning, startTreasuryExportScheduler, loadTreasury, loadExpenses, TARGETS };
+module.exports = { runExport, exportStatus, isRunning, startTreasuryExportScheduler, loadTreasury, loadExpenses, archiveOldReceipts, TARGETS, RECEIPT_RETENTION_DAYS };

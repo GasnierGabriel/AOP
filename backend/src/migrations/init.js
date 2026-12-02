@@ -733,6 +733,9 @@ CREATE INDEX IF NOT EXISTS treasury_exports_recent_idx ON treasury_exports (star
 -- Justificatifs déjà copiés dans le Drive (une seule fois chacun), dossier Drive de chaque note
 ALTER TABLE expense_report_files ADD COLUMN IF NOT EXISTS drive_file_id VARCHAR(200);
 ALTER TABLE expense_reports ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR(200);
+-- Justificatifs retirés du serveur 90 jours après la clôture de la note, une fois leur copie vérifiée dans le Drive
+ALTER TABLE expense_report_files ALTER COLUMN data DROP NOT NULL;
+ALTER TABLE expense_report_files ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

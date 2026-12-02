@@ -64,10 +64,33 @@ export default function ExpenseDetails({ report, filesBase, showSubmitter = fals
         <ul>
           {report.files.map((f) => (
             <li key={f.id}>
-              <button type="button" className="link-button" onClick={() => openReceipt(`${filesBase}/${f.id}`)}>
-                {f.mime === 'application/pdf' ? '📄' : '🖼️'} {f.name}
-              </button>
-              <span className="muted small"> {formatSize(f.size)}</span>
+              {f.archivedAt ? (
+                <>
+                  {f.driveUrl ? (
+                    <a href={f.driveUrl} target="_blank" rel="noopener noreferrer">
+                      {f.mime === 'application/pdf' ? '📄' : '🖼️'} {f.name}
+                    </a>
+                  ) : (
+                    <span>
+                      {f.mime === 'application/pdf' ? '📄' : '🖼️'} {f.name}
+                    </span>
+                  )}
+                  <span className="muted small"> · archivé dans le Drive du bureau le {formatDate(f.archivedAt)}</span>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="link-button" onClick={() => openReceipt(`${filesBase}/${f.id}`)}>
+                    {f.mime === 'application/pdf' ? '📄' : '🖼️'} {f.name}
+                  </button>
+                  <span className="muted small"> {formatSize(f.size)}</span>
+                  {f.driveUrl && (
+                    <a className="small expense-drive-link" href={f.driveUrl} target="_blank" rel="noopener noreferrer">
+                      {' '}
+                      · copie dans le Drive
+                    </a>
+                  )}
+                </>
+              )}
             </li>
           ))}
         </ul>
