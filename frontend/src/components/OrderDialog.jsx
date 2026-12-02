@@ -6,12 +6,15 @@ import { formatDate, timeAgo } from '../utils';
 import Modal from './Modal';
 import { useConfirm } from './ConfirmProvider';
 
+// Montant enregistré → saisie « 52,30 »
+const amountInput = (n) => (n === null || n === undefined ? '' : Number(n).toFixed(2).replace('.', ','));
+
 const fromOrder = (o) => ({
   title: o?.title || '',
   supplier: o?.supplier || '',
   url: o?.url || '',
   quantity: String(o?.quantity ?? 1),
-  estimatedAmount: o?.estimatedAmount != null ? String(o.estimatedAmount).replace('.', ',') : '',
+  estimatedAmount: amountInput(o?.estimatedAmount),
   poleId: o?.pole?.id ?? '',
   neededBy: o?.neededBy || '',
   details: o?.details || '',
@@ -20,7 +23,7 @@ const fromOrder = (o) => ({
   carrier: o?.carrier || '',
   trackingNumber: o?.trackingNumber || '',
   expectedDelivery: o?.expectedDelivery || '',
-  finalAmount: o?.finalAmount != null ? String(o.finalAmount).replace('.', ',') : '',
+  finalAmount: amountInput(o?.finalAmount),
   note: '',
 });
 
@@ -357,7 +360,7 @@ export default function OrderDialog({ order, poles, carriers, isBureau, onSave, 
 function OrderExpense({ order, onExpense }) {
   if (order.treasuryOperationId) {
     return (
-      <p className="order-expense small">
+      <p className="order-expense order-expense-done small">
         ✓ Dépense enregistrée en trésorerie · <Link to="/tresorerie">voir la trésorerie</Link>
       </p>
     );

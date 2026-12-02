@@ -241,6 +241,7 @@ router.delete(
   '/:id',
   wrap(async (req, res) => {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Commande introuvable' });
     const { rows } = await query('SELECT * FROM purchase_orders WHERE id = $1', [id]);
     if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable' });
     if (!canDelete(rows[0], req.user)) {

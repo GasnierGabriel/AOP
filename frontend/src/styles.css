@@ -3176,6 +3176,7 @@ a.accueil-item-title:hover { color: var(--link); }
 .order-request-fields[open] summary { border-bottom: 1px solid var(--border); }
 .order-request-fields .form-grid { padding: 12px 14px; }
 .order-expense { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; background: var(--surface-2); }
+.order-expense-done { display: block; }
 .order-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; font-size: 0.9rem; }
 .order-facts dt { color: var(--muted); }
 .order-facts dd { margin: 0; overflow-wrap: anywhere; }
