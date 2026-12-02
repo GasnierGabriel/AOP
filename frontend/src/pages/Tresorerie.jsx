@@ -444,13 +444,18 @@ export default function Tresorerie() {
                           )}
                           {o.notes && <span className="muted small treasury-notes">{o.notes}</span>}
                         </td>
-                        <td>
+                        <td className="col-category">
                           <CategoryChip category={categories.get(o.categoryId)} />
                         </td>
                         <td className="col-links muted small">{links.join(' · ') || '—'}</td>
-                        {activeAccounts.length > 1 && !accountFilter && <td className="small">{accounts.get(o.accountId)?.name}</td>}
+                        {activeAccounts.length > 1 && !accountFilter && <td className="col-account small">{accounts.get(o.accountId)?.name}</td>}
                         <td className={`col-amount ${o.amount > 0 ? 'is-in' : 'is-out'}`}>{formatSigned(o.amount)}</td>
-                        {accountFilter && <td className="col-amount muted">{formatMoney(running.get(o.id))}</td>}
+                        {accountFilter && (
+                          <td className="col-amount col-balance muted">
+                            <span className="cell-prefix">solde </span>
+                            {formatMoney(running.get(o.id))}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
