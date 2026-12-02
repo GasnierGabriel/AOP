@@ -50,7 +50,7 @@ test('mails : nouvelle demande au bureau, avancement au demandeur', () => {
     status: 'ordered', requester_name: 'Lulwa Foudah', carrier: 'dhl', tracking_number: '123', expected_iso: '2026-12-10' };
   const created = buildNewOrderMail({ recipient: { full_name: 'Gabriel G' }, actor: { full_name: 'Lulwa Foudah' }, order });
   assert.match(created.subject, /Demande de commande : Roulements/);
-  assert.match(created.text, /SKF · × 20 · ≈ 49,90 €/);
+  assert.match(created.text, /SKF · × 20 · ≈ 49,90\s€/);
   assert.match(created.text, /commandes\?commande=7/);
   const status = buildStatusMail({ actor: { full_name: 'Gabriel G' }, order, note: 'Livraison au local' });
   assert.match(status.subject, /Roulements : commandée/);
