@@ -69,3 +69,16 @@ test('envoi d’un justificatif dans le Drive (multipart) et corbeille non bloqu
   assert.match(body, /"name":"ticket.pdf","parents":\["dossier"\]/);
   assert.match(body, /Content-Type: application\/pdf\r\n\r\n%PDF-1.4 test\r\n--pericles-/);
 });
+
+test('vérification d’une copie dans le Drive : présente, à la corbeille, introuvable', async () => {
+  const files = { a: { id: 'a', trashed: false, size: '129029' }, b: { id: 'b', trashed: true, size: '10' } };
+  const call = async (method, url) => {
+    const id = decodeURIComponent(url.split('/').pop());
+    if (!files[id]) throw new ExportError('Google 404 : File not found');
+    return files[id];
+  };
+  const exporter = createExporter({ call, driveUrl: 'https://g/drive/v3' });
+  assert.deepEqual(await exporter.fileInfo('a'), { exists: true, size: 129029 });
+  assert.deepEqual(await exporter.fileInfo('b'), { exists: false, size: 10 });
+  assert.deepEqual(await exporter.fileInfo('zz'), { exists: false, size: null });
+});

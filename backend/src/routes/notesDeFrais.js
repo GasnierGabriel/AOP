@@ -89,7 +89,15 @@ function formatReport(r, { view, files = [], events = [], fullIban = false }) {
     iban: r.iban ? (bureau && fullIban ? formatIban(r.iban) : maskIban(r.iban)) : null,
     ibanHolder: r.iban_holder || '',
     ibanErasedAt: r.iban_erased_at,
-    files: files.map((f) => ({ id: f.id, name: f.filename, mime: f.mime, size: f.size })),
+    files: files.map((f) => ({
+      id: f.id,
+      name: f.filename,
+      mime: f.mime,
+      size: f.size,
+      archivedAt: f.archived_at,
+      // Copie dans le Drive du bureau (lien utile au bureau seulement : le Drive partagé lui est réservé)
+      ...(bureau && f.drive_file_id ? { driveUrl: `https://drive.google.com/file/d/${encodeURIComponent(f.drive_file_id)}/view` } : {}),
+    })),
     events: events
       .filter((e) => bureau || !e.internal)
       .map((e) => ({
@@ -114,7 +122,10 @@ async function children(ids, client = { query }) {
   const events = new Map(ids.map((id) => [id, []]));
   if (ids.length === 0) return { files, events };
   const [f, e] = await Promise.all([
-    client.query('SELECT id, report_id, filename, mime, size FROM expense_report_files WHERE report_id = ANY($1::int[]) ORDER BY created_at, filename', [ids]),
+    client.query(
+      'SELECT id, report_id, filename, mime, size, drive_file_id, archived_at FROM expense_report_files WHERE report_id = ANY($1::int[]) ORDER BY created_at, filename',
+      [ids]
+    ),
     client.query(
       `SELECT e.*, u.full_name FROM expense_report_events e LEFT JOIN users u ON u.id = e.user_id
         WHERE e.report_id = ANY($1::int[]) ORDER BY e.created_at, e.id`,
@@ -224,6 +235,7 @@ async function sendFile(res, reportId, fileId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(fileId))) return res.status(404).json({ error: 'Justificatif introuvable' });
   const { rows } = await query('SELECT filename, mime, data FROM expense_report_files WHERE id = $1 AND report_id = $2', [fileId, reportId]);
   if (!rows[0]) return res.status(404).json({ error: 'Justificatif introuvable' });
+  if (rows[0].data === null) return res.status(410).json({ error: 'Justificatif archivé dans le Drive du bureau (retiré de Périclès après la clôture de la note)' });
   res.set({
     'Content-Type': rows[0].mime,
     'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(rows[0].filename)}`,

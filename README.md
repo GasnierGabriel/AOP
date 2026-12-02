@@ -129,7 +129,10 @@ Chaque jour à 6 h (heure de Paris), Périclès écrit deux Google Sheets dans l
 S27** (`TREASURY_EXPORT_FOLDER_ID`) : « Trésorerie – export Périclès (à jour) » (résumé des comptes, opérations,
 saison par catégorie, journal) et « Notes de frais – export Périclès (à jour) » (résumé par statut, notes, historique),
 avec une copie datée par jour dans « Archives export Périclès » (90 jours). Les **justificatifs** des notes de frais y
-sont copiés une seule fois, un dossier par note dans « Justificatifs notes de frais ». **Aucun IBAN n'est exporté.**
+sont copiés une seule fois, un dossier par note dans « Justificatifs notes de frais » ; **90 jours après la clôture** de
+la note (remboursée ou refusée), leur contenu est **retiré du serveur Périclès** une fois la copie du Drive vérifiée
+(présente, pas à la corbeille, même taille ; sinon le fichier est gardé et recopié) — Périclès affiche alors « archivé
+dans le Drive du bureau » (`EXPENSE_RECEIPT_RETENTION_DAYS`, 90 par défaut, 30 au minimum). **Aucun IBAN n'est exporté.**
 Bouton « Exporter maintenant » et liens sur la page Trésorerie ; journal `treasury_exports`. Le compte de service doit
 être « Gestionnaire de contenu » du dossier (« Contributeur » suffit pour écrire, mais les copies de plus de 90 jours ne
 partent alors pas à la corbeille). Variables : `TREASURY_EXPORT_FOLDER_ID`, `TREASURY_EXPORT_HOUR` (6),
