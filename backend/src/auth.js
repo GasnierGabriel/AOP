@@ -17,7 +17,7 @@ if (process.env.NODE_ENV === 'production' && JWT_SECRET.startsWith('dev_')) {
 const USER_FIELDS = [
   'id', 'email', 'full_name', 'linkedin_url', 'status',
   'is_bureau', 'level', 'promo', 'created_at', 'updated_at',
-  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned', 'notify_orders',
+  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned', 'notify_orders', 'notify_expenses',
   'avatar_id',
 ];
 
