@@ -1,3 +1,11 @@
+{
+	servers {
+		# Derrière l'edge Caddy de la vitrine (réseau Docker privé) : on garde l'adresse réelle du visiteur qu'il
+		# transmet (X-Forwarded-For), au lieu de la remplacer par la sienne. Sert aux limites de débit de l'API.
+		trusted_proxies static private_ranges
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 

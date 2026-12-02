@@ -32,16 +32,22 @@ const wrap = (fn) => async (req, res, next) => {
   }
 };
 
-const limiter = (windowMinutes, limit, message, key) =>
+const limiter = (windowMinutes, limit, message, options = {}) =>
   rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    ...(key ? { keyGenerator: key } : {}),
+    ...options,
     handler: (req, res) => res.status(429).json({ error: message }),
   });
-const publicSubmitLimit = limiter(60, 5, 'Trop de notes de frais envoyées depuis cette connexion : réessaie dans une heure.');
+// Formulaire public : 5 notes acceptées par heure et par connexion (une erreur de saisie ne compte pas), et 30 essais
+const publicSubmitLimit = limiter(60, 5, 'Trop de notes de frais envoyées depuis cette connexion : réessaie dans une heure.', {
+  skipFailedRequests: true,
+  keyGenerator: (req) => `ndf-public-${req.ip}`,
+});
+const publicAttemptLimit = limiter(60, 30, 'Trop d’essais depuis cette connexion : réessaie dans une heure.', { keyGenerator: (req) => `ndf-try-${req.ip}` });
+const completeLimit = limiter(60, 20, 'Trop de compléments envoyés : réessaie dans une heure.', { keyGenerator: (req) => `ndf-complete-${req.ip}` });
 const trackingLimit = limiter(15, 120, 'Trop de requêtes : réessaie dans quelques minutes.');
 
 async function transaction(fn) {
@@ -232,6 +238,7 @@ async function sendFile(res, reportId, fileId) {
 
 router.post(
   '/public',
+  publicAttemptLimit,
   publicSubmitLimit,
   wrap(async (req, res) => {
     const body = req.body || {};
@@ -277,7 +284,7 @@ router.get(
 
 router.post(
   '/suivi/:token/completer',
-  publicSubmitLimit,
+  completeLimit,
   wrap(async (req, res) => {
     const found = await byToken(req, res);
     if (!found) return;
@@ -310,7 +317,7 @@ router.get(
 // POST /api/notes-de-frais — note d'un membre (nom et mail de son compte)
 router.post(
   '/',
-  limiter(60, 20, 'Trop de notes de frais envoyées : réessaie dans une heure.', (req) => `ndf-${req.user.id}`),
+  limiter(60, 20, 'Trop de notes de frais envoyées : réessaie dans une heure.', { keyGenerator: (req) => `ndf-${req.user.id}` }),
   wrap(async (req, res) => {
     const values = parseReport(req.body || {}, { external: false });
     values.submitter_name = req.user.full_name;

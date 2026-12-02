@@ -24,7 +24,10 @@ const { startSponsoringExportScheduler } = require('./sponsoringExport');
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.disable('x-powered-by'); // ne pas annoncer la technologie du serveur
-app.set('trust proxy', 1); // derrière Caddy : IP réelle des visiteurs (limites de débit)
+// Derrière Caddy (et l'edge de la vitrine), sur réseau privé : on remonte X-Forwarded-For en ignorant les proxys aux
+// adresses privées, pour obtenir l'IP réelle du visiteur (limites de débit). Un client ne peut pas l'usurper : le premier
+// Caddy exposé à Internet remplace l'en-tête qu'il reçoit.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
 // Serveur MCP et routes OAuth standard, avec leurs propres règles CORS et de lecture du corps
 mountMcp(app);
