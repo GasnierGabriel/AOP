@@ -31,7 +31,8 @@ const sheetRange = (title) => `'${title.replace(/'/g, "''")}'`;
 
 // Client des API Google (Drive v3, Sheets v4) avec reprise sur limite de débit et erreurs serveur
 function createGoogleClient({ fetchImpl = (...args) => fetch(...args), getToken = serviceAccountToken, sleep = defaultSleep, maxAttempts = 5 } = {}) {
-  return async function call(method, url, { params = {}, body } = {}) {
+  // raw : { data: Buffer, contentType } pour envoyer un fichier (téléversement) au lieu de JSON
+  return async function call(method, url, { params = {}, body, raw } = {}) {
     const target = new URL(url);
     for (const [key, value] of Object.entries(params)) if (value !== undefined) target.searchParams.set(key, String(value));
     for (let attempt = 1; ; attempt += 1) {
@@ -39,8 +40,11 @@ function createGoogleClient({ fetchImpl = (...args) => fetch(...args), getToken 
       try {
         res = await fetchImpl(target, {
           method,
-          headers: { Authorization: `Bearer ${await getToken()}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
-          body: body === undefined ? undefined : JSON.stringify(body),
+          headers: {
+            Authorization: `Bearer ${await getToken()}`,
+            ...(raw ? { 'Content-Type': raw.contentType } : body !== undefined && { 'Content-Type': 'application/json' }),
+          },
+          body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(60000),
         });
       } catch (err) {
@@ -60,7 +64,22 @@ function createGoogleClient({ fetchImpl = (...args) => fetch(...args), getToken 
   };
 }
 
-function createExporter({ call = createGoogleClient(), driveUrl = config.DRIVE_API_URL, sheetsUrl = config.SHEETS_API_URL } = {}) {
+// Fichier exporté : nom du Google Sheets « à jour », dossier et préfixe des copies datées, durée de conservation
+const SPONSORING_TARGET = {
+  fileName: config.FILE_NAME,
+  archiveFolderName: config.ARCHIVE_FOLDER_NAME,
+  archivePrefix: config.ARCHIVE_PREFIX,
+  archiveDays: config.ARCHIVE_DAYS,
+  folderSetting: 'SPONSORING_EXPORT_FOLDER_ID',
+};
+
+function createExporter({
+  call = createGoogleClient(),
+  driveUrl = config.DRIVE_API_URL,
+  sheetsUrl = config.SHEETS_API_URL,
+  uploadUrl = config.DRIVE_API_URL.replace('/drive/v3', '/upload/drive/v3'),
+  target = SPONSORING_TARGET,
+} = {}) {
   const inSharedDrive = { supportsAllDrives: 'true' };
 
   async function findChild(folderId, name, mimeType) {
@@ -84,6 +103,33 @@ function createExporter({ call = createGoogleClient(), driveUrl = config.DRIVE_A
   }
 
   const trash = (id) => call('PATCH', `${driveUrl}/files/${encodeURIComponent(id)}`, { params: { ...inSharedDrive, fields: 'id' }, body: { trashed: true } });
+  // Mise à la corbeille sans bloquer l'export : un « Contributeur » du Drive partagé n'en a pas le droit
+  // (il faut « Gestionnaire de contenu ») ; les anciennes copies restent alors en place
+  const tryTrash = async (id) => {
+    try {
+      await trash(id);
+      return true;
+    } catch (err) {
+      if (!(err instanceof ExportError)) throw err;
+      return false;
+    }
+  };
+
+  /** Fichier (Buffer) envoyé dans un dossier du Drive ; renvoie son id. */
+  async function upload(folderId, { name, mime, data }) {
+    const boundary = `pericles-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const meta = JSON.stringify({ name, parents: [folderId] });
+    const multipart = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`),
+      data,
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    const file = await call('POST', `${uploadUrl}/files`, {
+      params: { uploadType: 'multipart', ...inSharedDrive, fields: 'id' },
+      raw: { data: multipart, contentType: `multipart/related; boundary=${boundary}` },
+    });
+    return file.id;
+  }
 
   // Onglets attendus présents (créés au besoin), onglet vide d'origine retiré ; renvoie { titre: sheetId }
   async function ensureTabs(spreadsheetId, titles) {
@@ -119,7 +165,7 @@ function createExporter({ call = createGoogleClient(), driveUrl = config.DRIVE_A
       ...tab.money.map((col) => ({
         repeatCell: {
           range: { sheetId, startRowIndex: 1, startColumnIndex: col, endColumnIndex: col + 1 },
-          cell: { userEnteredFormat: { numberFormat: { type: 'CURRENCY', pattern: '#,##0 "€"' } } },
+          cell: { userEnteredFormat: { numberFormat: { type: 'CURRENCY', pattern: tab.cents ? '#,##0.00 "€"' : '#,##0 "€"' } } },
           fields: 'userEnteredFormat.numberFormat',
         },
       })),
@@ -156,10 +202,10 @@ function createExporter({ call = createGoogleClient(), driveUrl = config.DRIVE_A
 
   // Copie datée du jour (remplace celle d'un export précédent du même jour), archives trop anciennes à la corbeille
   async function archive(spreadsheetId, { folderId, today, cutoffIso }) {
-    const archives = await findOrCreate(folderId, config.ARCHIVE_FOLDER_NAME, FOLDER_MIME);
-    const name = `${config.ARCHIVE_PREFIX}${today}`;
+    const archives = await findOrCreate(folderId, target.archiveFolderName, FOLDER_MIME);
+    const name = `${target.archivePrefix}${today}`;
     const sameDay = await findChild(archives.id, name, SHEET_MIME);
-    if (sameDay) await trash(sameDay.id);
+    if (sameDay) await tryTrash(sameDay.id);
     await call('POST', `${driveUrl}/files/${encodeURIComponent(spreadsheetId)}/copy`, { params: { ...inSharedDrive, fields: 'id' }, body: { name, parents: [archives.id] } });
 
     const { files } = await call('GET', `${driveUrl}/files`, {
@@ -171,28 +217,39 @@ function createExporter({ call = createGoogleClient(), driveUrl = config.DRIVE_A
         ...inSharedDrive,
       },
     });
-    const old = files.filter((f) => f.name.startsWith(config.ARCHIVE_PREFIX));
-    for (const f of old) await trash(f.id);
-    return { archiveName: name, archivesFolderId: archives.id, trashed: old.length };
+    const old = files.filter((f) => f.name.startsWith(target.archivePrefix));
+    let trashed = 0;
+    for (const f of old) if (await tryTrash(f.id)) trashed += 1;
+    return { archiveName: name, archivesFolderId: archives.id, trashed, notTrashed: old.length - trashed };
   }
 
   /**
    * Export complet. sponsors : liste au format de l'API. now : date de l'export.
    * Renvoie { fileId, created, archiveName, trashed }.
    */
-  async function run(sponsors, { folderId = config.FOLDER_ID, now = new Date(), sourceUrl } = {}) {
-    if (!folderId) throw new ExportError('Dossier du Drive non configuré (SPONSORING_EXPORT_FOLDER_ID)');
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(now);
-    const updatedLabel = now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
-    const tabs = buildTabs(sponsors, { today, updatedLabel, sourceUrl });
-    const file = await findOrCreate(folderId, config.FILE_NAME, SHEET_MIME);
+  const parisDay = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(now);
+  const label = (now) => now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
+
+  /** Écrit des onglets déjà construits dans le fichier « à jour » de target, puis en garde une copie datée. */
+  async function runTabs(tabs, { folderId, now = new Date() } = {}) {
+    if (!folderId) throw new ExportError(`Dossier du Drive non configuré (${target.folderSetting})`);
+    const file = await findOrCreate(folderId, target.fileName, SHEET_MIME);
     await writeSpreadsheet(file.id, tabs);
-    const cutoffIso = new Date(now.getTime() - config.ARCHIVE_DAYS * 86400000).toISOString();
-    const archived = await archive(file.id, { folderId, today, cutoffIso });
+    const cutoffIso = new Date(now.getTime() - target.archiveDays * 86400000).toISOString();
+    const archived = await archive(file.id, { folderId, today: parisDay(now), cutoffIso });
     return { fileId: file.id, created: file.created, ...archived };
   }
 
-  return { run };
+  /** Export du sponsoring. sponsors : liste au format de l'API. */
+  async function run(sponsors, { folderId = config.FOLDER_ID, now = new Date(), sourceUrl } = {}) {
+    if (!folderId) throw new ExportError('Dossier du Drive non configuré (SPONSORING_EXPORT_FOLDER_ID)');
+    const tabs = buildTabs(sponsors, { today: parisDay(now), updatedLabel: label(now), sourceUrl });
+    return runTabs(tabs, { folderId, now });
+  }
+
+  const ensureFolder = async (parentId, name) => (await findOrCreate(parentId, name, FOLDER_MIME)).id;
+
+  return { run, runTabs, upload, ensureFolder, parisDay, label };
 }
 
-module.exports = { ExportError, createGoogleClient, createExporter };
+module.exports = { ExportError, createGoogleClient, createExporter, SPONSORING_TARGET };

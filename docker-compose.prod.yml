@@ -48,6 +48,8 @@ services:
       LEGACY_PUBLIC_URLS: ${LEGACY_PUBLIC_URLS:-}
       # Export quotidien du sponsoring vers un Google Sheets (dossier du Drive partagé ; vide = désactivé)
       SPONSORING_EXPORT_FOLDER_ID: ${SPONSORING_EXPORT_FOLDER_ID:-}
+      # Export quotidien de la trésorerie et des notes de frais (Bureau › Trésorerie › S27)
+      TREASURY_EXPORT_FOLDER_ID: ${TREASURY_EXPORT_FOLDER_ID:-}
       SPONSORING_EXPORT_HOUR: ${SPONSORING_EXPORT_HOUR:-6}
       PORT: 3000
       # SSO Google Workspace (facultatif : désactivé tant que l'ID et le secret sont vides)

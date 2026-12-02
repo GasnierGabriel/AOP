@@ -17,6 +17,7 @@ const accueilRoutes = require('./routes/accueil');
 const tresorerieRoutes = require('./routes/tresorerie');
 const commandesRoutes = require('./routes/commandes');
 const notesDeFraisRoutes = require('./routes/notesDeFrais');
+const { startTreasuryExportScheduler } = require('./treasuryExport');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
 const { startSponsoringExportScheduler } = require('./sponsoringExport');
@@ -101,6 +102,7 @@ waitForDatabase()
     app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
     startSponsoringExportScheduler({ loadSponsors: sponsoringRoutes.loadAllSponsors });
+    startTreasuryExportScheduler();
     // Notes de frais : IBAN effacés 90 jours après la clôture (vérifié toutes les 6 heures)
     setInterval(() => notesDeFraisRoutes.purgeExpiredIbans().catch((err) => console.error('Notes de frais : purge des IBAN', err)), 6 * 3600 * 1000).unref();
   })

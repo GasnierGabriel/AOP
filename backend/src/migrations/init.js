@@ -711,6 +711,28 @@ CREATE TABLE IF NOT EXISTS expense_report_events (
 );
 CREATE INDEX IF NOT EXISTS expense_report_events_report_idx ON expense_report_events (report_id, created_at);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_expenses BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Export quotidien de la trésorerie et des notes de frais vers le Drive du bureau (journal des exports)
+CREATE TABLE IF NOT EXISTS treasury_exports (
+  id                SERIAL PRIMARY KEY,
+  trigger           VARCHAR(10) NOT NULL DEFAULT 'auto' CHECK (trigger IN ('auto', 'manual')),
+  requested_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  export_date       DATE NOT NULL,
+  started_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at       TIMESTAMPTZ,
+  status            VARCHAR(10) NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'error')),
+  treasury_file_id  VARCHAR(200),
+  expenses_file_id  VARCHAR(200),
+  operation_count   INTEGER,
+  report_count      INTEGER,
+  receipts_uploaded INTEGER,
+  warning           TEXT,
+  error             TEXT
+);
+CREATE INDEX IF NOT EXISTS treasury_exports_recent_idx ON treasury_exports (started_at DESC);
+-- Justificatifs déjà copiés dans le Drive (une seule fois chacun), dossier Drive de chaque note
+ALTER TABLE expense_report_files ADD COLUMN IF NOT EXISTS drive_file_id VARCHAR(200);
+ALTER TABLE expense_reports ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR(200);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`
