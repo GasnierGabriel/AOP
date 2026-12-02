@@ -205,6 +205,9 @@ function buildServer({ token, me }) {
     {
       instructions:
         "Périclès, l'outil interne de l'association ARECE (Formula Student, ECE Paris). Tu agis au nom du membre connecté, avec ses droits. " +
+        (me.isBureau
+          ? `${me.fullName} est membre du BUREAU : il voit et gère tout (commandes de tous, toutes les notes de frais, trésorerie). `
+          : `${me.fullName} est un membre (pas du bureau) : il gère ses propres demandes ; la trésorerie et le traitement des notes de frais sont réservés au bureau. `) +
         'Tâches : Kanban de l’asso (À faire / En cours / Fait), avec pôle, priorité, échéance, responsables et commentaires. ' +
         'Une tâche peut dépendre d’autres tâches (à terminer avant elle) : elle est « bloquée » tant que l’une d’elles n’est pas faite, ' +
           'et Périclès refuse les boucles (A attend B qui attend A). La vue « Carte » de Périclès dessine ces chaînes. ' +
@@ -220,16 +223,25 @@ function buildServer({ token, me }) {
           : '') +
         'Commandes : demandes d’achat de l’asso (commandes_lister, commande_details, commande_creer, commande_modifier), visibles par tous les membres ; ' +
           'statuts Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande et suivi du colis. Seuls le demandeur et le bureau modifient une commande. ' +
+        'Notes de frais (remboursement de dépenses avancées pour l’asso) : statuts Soumise → En vérification → À compléter → Validée → Remboursée, ou Refusée. ' +
+        (me.isBureau
+          ? 'Le bureau voit toutes les notes (notes_de_frais_lister, note_de_frais_details) et les traite (note_de_frais_statut) : chaque changement de statut ' +
+            'ou message est envoyé par mail au demandeur, « À compléter » et « Refusée » exigent un message ; les notes internes ne sont vues que par le bureau. ' +
+            'Avant de passer une note en « Validée » ou « Remboursée », demande confirmation au membre. '
+          : 'Le membre voit ses propres notes (notes_de_frais_lister, note_de_frais_details) et répond au bureau quand une note est « À compléter » (note_de_frais_completer). ') +
+        `Une nouvelle note de frais se dépose dans Périclès (${PUBLIC_URL}/notes-de-frais), car il faut joindre les justificatifs ; une personne extérieure utilise ${PUBLIC_URL}/note-de-frais. ` +
+        'L’IBAN n’est jamais transmis à l’assistant (seulement masqué). ' +
         (me.isBureau
           ? 'Trésorerie (bureau seulement) : comptes bancaires de l’asso, opérations (entrées et sorties) classées par catégorie, pôle et partenaire, ' +
             'pointées quand elles apparaissent sur le relevé bancaire (tresorerie_etat, tresorerie_operations, tresorerie_ajouter, tresorerie_modifier, tresorerie_virement). ' +
+            'La trésorerie et les notes de frais sont sauvegardées chaque jour dans le Drive du bureau (Bureau › Trésorerie › S27) ; tresorerie_sauvegarder lance une sauvegarde immédiate. ' +
             'Avant d’enregistrer une opération, vérifie avec le membre le montant, le sens (entrée ou sortie), la date et le compte. ' +
             'Ce sont des données financières confidentielles : ne les communique qu’au membre du bureau connecté. '
           : '') +
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
-        `Tout le reste (commentaires, pages du wiki, partenaires${me.isBureau ? ', opérations de trésorerie' : ''}) se supprime dans Périclès (${PUBLIC_URL}). ` +
+        `Tout le reste (commentaires, pages du wiki, partenaires, commandes${me.isBureau ? ', opérations de trésorerie, notes de frais' : ''}) se supprime dans Périclès (${PUBLIC_URL}). ` +
         'Appelle pericles_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
@@ -250,7 +262,21 @@ function buildServer({ token, me }) {
     handler(async () => {
       const data = await loadTasks();
       const result = {
-        moi: { nom: me.fullName, bureau: me.isBureau, acces_sponsoring: me.canSponsoring },
+        moi: {
+          nom: me.fullName,
+          bureau: me.isBureau,
+          acces_sponsoring: me.canSponsoring,
+          acces_galerie: me.canGallery,
+          peut: [
+            'tâches : lister, créer, modifier, commenter, supprimer les siennes' + (me.isBureau ? ' (et celles des autres)' : ''),
+            'wiki : lire, créer, modifier des pages',
+            'commandes : voir toutes, demander, modifier ' + (me.isBureau ? 'toutes' : 'les siennes'),
+            me.isBureau ? 'notes de frais : voir et traiter toutes les notes' : 'notes de frais : voir les siennes, répondre quand elles sont « À compléter »',
+            ...(me.canSponsoring ? ['sponsoring : suivre les partenaires'] : []),
+            ...(me.canGallery ? ['galerie : consulter les photos'] : []),
+            ...(me.isBureau ? ['trésorerie : comptes, opérations, virements, sauvegarde dans le Drive'] : []),
+          ],
+        },
         date_du_jour: today(),
         taches: {
           statuts: TASK_STATUS,
@@ -259,6 +285,8 @@ function buildServer({ token, me }) {
           membres: data.members.map((m) => m.fullName),
         },
       };
+      result.commandes = { statuts: ORDER_STATUS };
+      result.notes_de_frais = { statuts: EXPENSE_STATUS };
       if (me.canSponsoring) {
         const [tiers, team] = await Promise.all([call('GET', '/sponsoring/tiers'), call('GET', '/sponsoring/team')]);
         result.sponsoring = {
@@ -685,6 +713,7 @@ function buildServer({ token, me }) {
   );
 
   registerOrderTools(server, call, RO, RW);
+  registerExpenseTools(server, call, RO, RW, me);
   if (me.canGallery) registerGalleryTools(server, call, RO);
   if (me.isBureau) registerTreasuryTools(server, call, RO, RW);
   if (!me.canSponsoring) return server;
@@ -1258,6 +1287,164 @@ function registerOrderTools(server, call, RO, RW) {
   );
 }
 
+/* ---------- Notes de frais (membres : les leurs ; bureau : toutes) ---------- */
+
+const EXPENSE_STATUS = {
+  submitted: 'Soumise',
+  reviewing: 'En vérification',
+  needs_info: 'À compléter',
+  approved: 'Validée',
+  paid: 'Remboursée',
+  rejected: 'Refusée',
+};
+const EXPENSE_OPEN = ['submitted', 'reviewing', 'needs_info', 'approved'];
+
+// Vue d'une note pour l'assistant : jamais l'IBAN complet (l'API ne le donne qu'au bureau, et jamais à un assistant)
+function expenseView(r, { bureau = false } = {}) {
+  const view = {
+    id: r.id,
+    reference: r.reference,
+    objet: r.title,
+    montant: r.amount,
+    date_depense: r.expenseDate,
+    statut: EXPENSE_STATUS[r.status],
+    deposee_le: String(r.createdAt).slice(0, 10),
+    pole: r.pole?.name || null,
+    justificatifs: r.files.length,
+  };
+  if (r.statusMessage) view.dernier_message_du_bureau = r.statusMessage;
+  if (bureau) {
+    view.demandeur = r.submitter.name;
+    view.mail = r.submitter.email;
+    if (r.submitter.isExternal) view.externe = true;
+    view.iban = r.iban ? `${r.iban} (masqué)` : null;
+    view.rembourse_en_tresorerie = Boolean(r.treasuryOperationId);
+  }
+  return view;
+}
+
+function registerExpenseTools(server, call, RO, RW, me) {
+  const loadMine = async () => (await call('GET', '/notes-de-frais/mes-notes')).reports;
+  const loadAll = async () => (await call('GET', '/notes-de-frais')).reports;
+  // Note désignée par son id ou sa référence (NDF-2026-0004), parmi celles que le membre peut voir
+  async function findReport(ref) {
+    const list = me.isBureau ? await loadAll() : await loadMine();
+    const key = String(ref).trim().toUpperCase();
+    const r = list.find((x) => x.id === Number(ref) || x.reference.toUpperCase() === key);
+    if (!r) throw new ToolError(`Note de frais « ${ref} » introuvable${me.isBureau ? '' : ' parmi les tiennes'}`);
+    return r;
+  }
+  const ref = z.union([z.number().int().positive(), z.string().min(1).max(30)]).describe('Id ou référence (ex : NDF-2026-0004)');
+
+  server.registerTool(
+    'notes_de_frais_lister',
+    {
+      title: me.isBureau ? 'Lister les notes de frais' : 'Lister mes notes de frais',
+      description: me.isBureau
+        ? 'Notes de frais de tous les demandeurs (membres et externes), les plus récentes d’abord. Par défaut : celles en cours.'
+        : 'Notes de frais du membre connecté, les plus récentes d’abord. Par défaut : celles en cours.',
+      inputSchema: {
+        statut: z.enum(['en_cours', 'toutes', ...Object.keys(EXPENSE_STATUS)]).optional()
+          .describe('en_cours (défaut), toutes, ou submitted, reviewing, needs_info, approved, paid, rejected'),
+        ...(me.isBureau ? { mes_notes: z.boolean().optional().describe('Seulement les notes du membre connecté') } : {}),
+        recherche: z.string().optional().describe('Texte cherché dans la référence, l’objet' + (me.isBureau ? ', le demandeur' : '')),
+        limite: z.number().int().min(1).max(200).optional(),
+      },
+      annotations: RO,
+    },
+    handler(async ({ statut = 'en_cours', mes_notes, recherche, limite = 50 }) => {
+      const bureauView = me.isBureau && !mes_notes;
+      let list = bureauView ? await loadAll() : await loadMine();
+      if (statut === 'en_cours') list = list.filter((r) => EXPENSE_OPEN.includes(r.status));
+      else if (statut !== 'toutes') list = list.filter((r) => r.status === statut);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((r) => norm(`${r.reference} ${r.title} ${bureauView ? `${r.submitter.name} ${r.submitter.email}` : ''}`).includes(q));
+      }
+      const total = Math.round(list.reduce((s, r) => s + r.amount * 100, 0)) / 100;
+      return { total: list.length, montant_total: total, notes: list.slice(0, limite).map((r) => expenseView(r, { bureau: bureauView })) };
+    })
+  );
+
+  server.registerTool(
+    'note_de_frais_details',
+    {
+      title: 'Détails d’une note de frais',
+      description: 'Détails, justificatifs (noms) et historique d’une note de frais' + (me.isBureau ? ' (notes internes du bureau comprises).' : ' du membre connecté.'),
+      inputSchema: { note: ref },
+      annotations: RO,
+    },
+    handler(async ({ note }) => {
+      const found = await findReport(note);
+      const { report: r } = await call('GET', `/notes-de-frais/${found.id}`);
+      return {
+        ...expenseView(r, { bureau: me.isBureau }),
+        details: r.description || null,
+        titulaire_du_compte: r.ibanHolder || null,
+        fichiers: r.files.map((f) => f.name + (f.archivedAt ? ' (archivé dans le Drive du bureau)' : '')),
+        historique: r.events.map((e) => ({
+          date: e.date,
+          par: e.author,
+          evenement: e.kind === 'status' ? `statut : ${EXPENSE_STATUS[e.status]}` : e.kind,
+          ...(e.note ? { message: e.note } : {}),
+          ...(e.internal ? { interne_au_bureau: true } : {}),
+        })),
+        lien: `${PUBLIC_URL}/notes-de-frais?note=${r.id}`,
+      };
+    })
+  );
+
+  server.registerTool(
+    'note_de_frais_completer',
+    {
+      title: 'Répondre au bureau (note à compléter)',
+      description:
+        'Pour le demandeur d’une note « À compléter » : envoie sa réponse au bureau (message). La note repart en « Soumise ». ' +
+        `Un justificatif manquant s’ajoute dans Périclès (${PUBLIC_URL}/notes-de-frais).`,
+      inputSchema: { note: ref, message: z.string().min(1).max(1000) },
+      annotations: RW,
+    },
+    handler(async ({ note, message }) => {
+      const mine = await loadMine();
+      const key = String(note).trim().toUpperCase();
+      const r = mine.find((x) => x.id === Number(note) || x.reference.toUpperCase() === key);
+      if (!r) throw new ToolError(`Note de frais « ${note} » introuvable parmi tes notes : seul le demandeur peut la compléter`);
+      if (r.status !== 'needs_info') throw new ToolError(`La note ${r.reference} est « ${EXPENSE_STATUS[r.status]} » : elle n’attend pas de complément`);
+      const { report } = await call('POST', `/notes-de-frais/${r.id}/completer`, { message });
+      return { completee: expenseView(report) };
+    })
+  );
+
+  if (!me.isBureau) return;
+
+  server.registerTool(
+    'note_de_frais_statut',
+    {
+      title: 'Traiter une note de frais (bureau)',
+      description:
+        'Change le statut d’une note de frais et/ou écrit au demandeur (mail envoyé), ou ajoute une note interne au bureau. ' +
+        '« À compléter » et « Refusée » exigent un message. Le remboursement en trésorerie s’enregistre ensuite avec tresorerie_ajouter.',
+      inputSchema: {
+        note: ref,
+        statut: z.enum(Object.keys(EXPENSE_STATUS)).optional().describe('submitted, reviewing, needs_info, approved, paid, rejected'),
+        message: z.string().max(1000).optional().describe('Envoyé au demandeur par mail'),
+        note_interne: z.string().max(1000).optional().describe('Visible par le bureau seulement'),
+      },
+      annotations: RW,
+    },
+    handler(async ({ note, statut, message, note_interne }) => {
+      const r = await findReport(note);
+      const body = {};
+      if (statut !== undefined) body.status = statut;
+      if (message) body.message = message;
+      if (note_interne) body.internalNote = note_interne;
+      if (Object.keys(body).length === 0) throw new ToolError('Rien à changer');
+      const { report } = await call('PATCH', `/notes-de-frais/${r.id}`, body);
+      return { modifiee: expenseView(report, { bureau: true }), mail_au_demandeur: Boolean(message || (statut && statut !== r.status)) };
+    })
+  );
+}
+
 /* ---------- Trésorerie (bureau seulement) ---------- */
 
 const signedEuro = (n) => Math.round(n * 100) / 100;
@@ -1339,7 +1526,7 @@ function registerTreasuryTools(server, call, RO, RW) {
       annotations: RO,
     },
     handler(async () => {
-      const data = await load();
+      const [data, backup] = await Promise.all([load(), call('GET', '/tresorerie/export').catch(() => null)]);
       const ref = refMaps(data);
       const active = data.accounts.filter((a) => !a.archived);
       const season = data.operations.filter((o) => o.date >= data.season.start && o.date <= data.season.end && !o.transferGroup);
@@ -1375,6 +1562,38 @@ function registerTreasuryTools(server, call, RO, RW) {
         categories: data.categories.map((c) => ({ nom: c.name, type: { in: 'entrées', out: 'sorties', both: 'entrées et sorties' }[c.kind] })),
         poles: data.poles.map((p) => p.name),
         partenaires: data.sponsors.map((s) => s.name),
+        sauvegarde_drive: backup?.enabled
+          ? {
+              derniere_reussie: backup.lastSuccessAt,
+              fichier_tresorerie: backup.treasuryUrl,
+              fichier_notes_de_frais: backup.expensesUrl,
+              ...(backup.last?.status === 'error' ? { dernier_essai_en_echec: backup.last.error } : {}),
+            }
+          : 'non configurée',
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_sauvegarder',
+    {
+      title: 'Sauvegarder la trésorerie dans le Drive',
+      description:
+        'Lance tout de suite la sauvegarde quotidienne : Google Sheets de la trésorerie et des notes de frais (sans IBAN) et copie des nouveaux ' +
+        'justificatifs dans le Drive du bureau (Bureau › Trésorerie › S27).',
+      inputSchema: {},
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async () => {
+      const { export: e } = await call('POST', '/tresorerie/export');
+      return {
+        sauvegarde: 'faite',
+        operations: e.last?.operationCount,
+        notes_de_frais: e.last?.reportCount,
+        justificatifs_copies: e.last?.receiptsUploaded,
+        fichier_tresorerie: e.treasuryUrl,
+        fichier_notes_de_frais: e.expensesUrl,
+        ...(e.last?.warning ? { attention: e.last.warning } : {}),
       };
     })
   );
@@ -1540,4 +1759,4 @@ function registerTreasuryTools(server, call, RO, RW) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView };
+module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView, expenseView };

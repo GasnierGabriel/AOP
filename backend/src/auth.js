@@ -92,10 +92,16 @@ const MCP_ALLOWED_PATHS = [
 const MCP_ALLOWED_DELETES = [/^\/api\/tasks\/\d+(\?|$)/];
 const MCP_READ_ONLY_PATHS = [
   /^\/api\/gallery\/(albums|photos)(\/|\?|$)/, // galerie : consultation seulement
-  /^\/api\/tresorerie(\/historique)?(\?|$)/, // trésorerie (bureau, vérifié par la route) : consultation…
+  /^\/api\/tresorerie(\/historique|\/export)?(\?|$)/, // trésorerie (bureau, vérifié par la route) : consultation…
+  /^\/api\/notes-de-frais(\/mes-notes|\/\d+)?(\?|$)/, // notes de frais : les siennes, toutes pour le bureau (jamais les fichiers)
 ];
 // … et ajout / modification d'opérations et de virements (ni comptes, ni catégories, ni suppression)
-const MCP_WRITE_PATHS = [/^\/api\/tresorerie\/operations(\/\d+)?(\?|$)/, /^\/api\/tresorerie\/virements(\?|$)/];
+const MCP_WRITE_PATHS = [
+  /^\/api\/tresorerie\/operations(\/\d+)?(\?|$)/,
+  /^\/api\/tresorerie\/virements(\?|$)/,
+  /^\/api\/tresorerie\/export(\?|$)/,
+  /^\/api\/notes-de-frais\/\d+(\/completer)?(\?|$)/, // traitement (bureau) ou réponse du demandeur ; pas de dépôt ni de suppression
+];
 
 // Jeton d'accès OAuth ou jeton personnel encore valable (null sinon)
 async function findMcpToken(token) {
@@ -118,7 +124,7 @@ async function authenticateMcpToken(req, res, next, token) {
         (['POST', 'PATCH'].includes(req.method) && MCP_WRITE_PATHS.some((re) => re.test(req.originalUrl)));
   if (!allowed) {
     return res.status(403).json({
-      error: 'Action non autorisée pour un assistant IA (tâches, wiki, commandes, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
+      error: 'Action non autorisée pour un assistant IA (tâches, wiki, commandes, notes de frais, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
     });
   }
   const found = await findMcpToken(token);
