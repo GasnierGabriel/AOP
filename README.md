@@ -78,6 +78,22 @@ ses liens. Le bouton **Carte** (`/taches?vue=carte`) dessine les chaînes de tâ
 une chaîne apparaît si l'une de ses tâches est retenue, les autres tâches de la chaîne sont estompées.
 Table `task_dependencies` ; API : champ `dependsOn` (liste d'ids) en lecture et en écriture sur `/api/tasks`.
 
+### Trésorerie (bureau)
+
+Page **Trésorerie** (`/tresorerie`), réservée au bureau (l'API renvoie 403 aux autres) : comptes bancaires de l'asso
+(compte courant, livret…) avec un **solde de départ** daté, puis les **opérations** saisies à la main ou par l'assistant
+IA : date, libellé, montant (entrée ou dépense), catégorie (liste modifiable), pôle, partenaire du sponsoring, notes.
+Chaque opération peut être **pointée** quand elle apparaît sur le relevé : le « solde pointé » doit alors égaler celui
+de la banque, et le filtre « À pointer » montre les écarts. Les **virements entre comptes** créent deux opérations liées
+(exclues des recettes et dépenses). La page montre les soldes, la courbe du solde sur la saison (1er septembre →
+31 août) et la répartition par catégorie. Un compte avec des opérations s'archive au lieu d'être supprimé. Toute
+modification est inscrite au **journal** (`treasury_log`, bouton Historique), avec l'auteur et le passage éventuel par
+un assistant IA. Montants en `NUMERIC(12,2)`, calculés en centimes. Tables `treasury_accounts`, `treasury_categories`,
+`treasury_operations`, `treasury_log` ; API `/api/tresorerie` (`GET /`, `/historique`, `POST|PATCH|DELETE /operations`,
+`POST /virements`, `/comptes`, `/categories`). Assistant IA (bureau seulement) : `tresorerie_etat`,
+`tresorerie_operations`, `tresorerie_ajouter`, `tresorerie_modifier`, `tresorerie_virement` ; il ne peut ni supprimer
+une opération ni gérer les comptes et catégories.
+
 ### Relance des tâches en retard (mail)
 
 Chaque matin à partir de 8 h (heure de Paris, `TASK_REMINDER_HOUR`), chaque responsable inscrit reçoit **un seul

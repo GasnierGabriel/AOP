@@ -535,6 +535,85 @@ CREATE TABLE IF NOT EXISTS task_dependencies (
   CHECK (task_id <> depends_on_id)
 );
 CREATE INDEX IF NOT EXISTS task_dependencies_depends_on_idx ON task_dependencies (depends_on_id);
+
+-- Trésorerie (bureau seulement) : comptes bancaires, catégories, opérations saisies à la main ou par l'assistant IA
+CREATE TABLE IF NOT EXISTS treasury_accounts (
+  id               SERIAL PRIMARY KEY,
+  name             VARCHAR(100) NOT NULL,
+  bank             VARCHAR(100),
+  opening_balance  NUMERIC(12,2) NOT NULL DEFAULT 0,   -- solde au début de la date de départ
+  opening_date     DATE NOT NULL DEFAULT CURRENT_DATE,
+  archived         BOOLEAN NOT NULL DEFAULT FALSE,
+  position         INTEGER NOT NULL DEFAULT 0,
+  created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS treasury_categories (
+  id         SERIAL PRIMARY KEY,
+  name       VARCHAR(80) NOT NULL,
+  kind       VARCHAR(4) NOT NULL DEFAULT 'both' CHECK (kind IN ('in', 'out', 'both')),  -- entrées, sorties ou les deux
+  color      VARCHAR(7),
+  position   INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS treasury_categories_name_idx ON treasury_categories (LOWER(name));
+-- Catégories de départ, seulement la toute première fois (une catégorie supprimée ne revient pas)
+INSERT INTO treasury_categories (name, kind, color, position)
+SELECT v.name, v.kind, v.color, v.position
+  FROM (VALUES
+    ('Sponsoring', 'in', '#2fa35a', 1),
+    ('Cotisations', 'in', '#4f8cff', 2),
+    ('Subventions', 'in', '#7a5cff', 3),
+    ('Dons', 'in', '#19a7a0', 4),
+    ('Événements', 'both', '#d4a017', 5),
+    ('Pièces et matériel', 'out', '#e8590c', 6),
+    ('Outillage', 'out', '#b54708', 7),
+    ('Compétitions', 'out', '#e03131', 8),
+    ('Déplacements', 'out', '#c2255c', 9),
+    ('Communication', 'out', '#9c36b5', 10),
+    ('Logiciels et abonnements', 'out', '#5f3dc4', 11),
+    ('Frais bancaires', 'out', '#868e96', 12),
+    ('Divers', 'both', '#99aab5', 13)
+  ) AS v(name, kind, color, position)
+ WHERE NOT EXISTS (SELECT 1 FROM treasury_categories);
+
+CREATE TABLE IF NOT EXISTS treasury_operations (
+  id             SERIAL PRIMARY KEY,
+  account_id     INTEGER NOT NULL REFERENCES treasury_accounts(id) ON DELETE RESTRICT,
+  op_date        DATE NOT NULL,
+  label          VARCHAR(300) NOT NULL,
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount <> 0),   -- positif = entrée, négatif = sortie
+  category_id    INTEGER REFERENCES treasury_categories(id) ON DELETE SET NULL,
+  pole_id        INTEGER REFERENCES task_poles(id) ON DELETE SET NULL,
+  sponsor_id     INTEGER REFERENCES sponsors(id) ON DELETE SET NULL,
+  transfer_group UUID,                  -- virement entre deux comptes : les deux opérations partagent ce code
+  reconciled     BOOLEAN NOT NULL DEFAULT FALSE,               -- pointée : vue sur le relevé bancaire
+  reconciled_at  TIMESTAMPTZ,
+  reconciled_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  notes          TEXT,
+  created_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS treasury_operations_account_idx ON treasury_operations (account_id, op_date);
+CREATE INDEX IF NOT EXISTS treasury_operations_transfer_idx ON treasury_operations (transfer_group) WHERE transfer_group IS NOT NULL;
+
+-- Journal des modifications de la trésorerie (qui a fait quoi, avant / après), jamais modifié
+CREATE TABLE IF NOT EXISTS treasury_log (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  via_mcp     BOOLEAN NOT NULL DEFAULT FALSE,
+  action      VARCHAR(40) NOT NULL,      -- operation.create, operation.update, account.create…
+  entity_id   INTEGER,
+  summary     VARCHAR(400) NOT NULL,
+  before      JSONB,
+  after       JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS treasury_log_created_idx ON treasury_log (created_at DESC);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

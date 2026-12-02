@@ -84,7 +84,12 @@ async function revokeToken(token) {
 const MCP_TOKEN_PREFIX = 'erpmcp_';
 const MCP_ALLOWED_PATHS = [/^\/api\/tasks(\/|\?|$)/, /^\/api\/sponsoring(\/|\?|$)/, /^\/api\/wiki(\/|\?|$)/, /^\/api\/auth\/me(\?|$)/];
 const MCP_ALLOWED_DELETES = [/^\/api\/tasks\/\d+(\?|$)/];
-const MCP_READ_ONLY_PATHS = [/^\/api\/gallery\/(albums|photos)(\/|\?|$)/]; // galerie : consultation seulement
+const MCP_READ_ONLY_PATHS = [
+  /^\/api\/gallery\/(albums|photos)(\/|\?|$)/, // galerie : consultation seulement
+  /^\/api\/tresorerie(\/historique)?(\?|$)/, // trésorerie (bureau, vérifié par la route) : consultation…
+];
+// … et ajout / modification d'opérations et de virements (ni comptes, ni catégories, ni suppression)
+const MCP_WRITE_PATHS = [/^\/api\/tresorerie\/operations(\/\d+)?(\?|$)/, /^\/api\/tresorerie\/virements(\?|$)/];
 
 // Jeton d'accès OAuth ou jeton personnel encore valable (null sinon)
 async function findMcpToken(token) {
@@ -103,10 +108,11 @@ async function authenticateMcpToken(req, res, next, token) {
     req.method === 'DELETE'
       ? MCP_ALLOWED_DELETES.some((re) => re.test(req.originalUrl))
       : MCP_ALLOWED_PATHS.some((re) => re.test(req.originalUrl)) ||
-        (req.method === 'GET' && MCP_READ_ONLY_PATHS.some((re) => re.test(req.originalUrl)));
+        (req.method === 'GET' && MCP_READ_ONLY_PATHS.some((re) => re.test(req.originalUrl))) ||
+        (['POST', 'PATCH'].includes(req.method) && MCP_WRITE_PATHS.some((re) => re.test(req.originalUrl)));
   if (!allowed) {
     return res.status(403).json({
-      error: 'Action non autorisée pour un assistant IA (tâches, wiki, sponsoring et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
+      error: 'Action non autorisée pour un assistant IA (tâches, wiki, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
     });
   }
   const found = await findMcpToken(token);
