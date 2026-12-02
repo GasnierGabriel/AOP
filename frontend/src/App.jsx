@@ -16,6 +16,10 @@ const MemberDetail = lazy(() => import('./pages/MemberDetail'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Gestion = lazy(() => import('./pages/Gestion'));
 const Tresorerie = lazy(() => import('./pages/Tresorerie'));
+const Commandes = lazy(() => import('./pages/Commandes'));
+const NotesDeFrais = lazy(() => import('./pages/NotesDeFrais'));
+const NoteDeFraisPublique = lazy(() => import('./pages/NoteDeFraisPublique'));
+const NoteDeFraisSuivi = lazy(() => import('./pages/NoteDeFraisSuivi'));
 const Connexion = lazy(() => import('./pages/Connexion'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const Sponsoring = lazy(() => import('./pages/Sponsoring'));
@@ -43,6 +47,10 @@ const PAGE_TITLES = [
   [/^\/sponsoring\/historique/, 'Historique du sponsoring'],
   [/^\/sponsoring/, 'Sponsoring'],
   [/^\/tresorerie/, 'Trésorerie'],
+  [/^\/commandes/, 'Commandes'],
+  [/^\/notes-de-frais/, 'Notes de frais'],
+  [/^\/note-de-frais\/suivi/, 'Suivi de note de frais'],
+  [/^\/note-de-frais/, 'Note de frais'],
   [/^\/gestion/, 'Gestion'],
   [/^\/wiki/, 'Wiki'],
   [/^\/galerie/, 'Galerie'],
@@ -335,6 +343,18 @@ export default function App() {
                 </BureauRoute>
               )}
             />
+            {/* Notes de frais : formulaire public (personnes extérieures) et suivi par lien secret, avec ou sans session */}
+            <Route path="/note-de-frais" element={token ? <Navigate to="/notes-de-frais?nouvelle=1" replace /> : <NoteDeFraisPublique />} />
+            <Route path="/note-de-frais/suivi/:token" element={<NoteDeFraisSuivi />} />
+            <Route
+              path="/notes-de-frais"
+              element={privateEl(
+                <MemberRoute session={session}>
+                  <NotesDeFrais session={session} onSessionChange={refreshSession} />
+                </MemberRoute>
+              )}
+            />
+            <Route path="/commandes" element={privateEl(<MemberRoute session={session}><Commandes session={session} onSessionChange={refreshSession} /></MemberRoute>)} />
             <Route
               path="/tresorerie"
               element={privateEl(

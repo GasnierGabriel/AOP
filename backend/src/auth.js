@@ -17,7 +17,7 @@ if (process.env.NODE_ENV === 'production' && JWT_SECRET.startsWith('dev_')) {
 const USER_FIELDS = [
   'id', 'email', 'full_name', 'linkedin_url', 'status',
   'is_bureau', 'level', 'promo', 'created_at', 'updated_at',
-  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned',
+  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned', 'notify_orders', 'notify_expenses',
   'avatar_id',
 ];
 
@@ -82,7 +82,13 @@ async function revokeToken(token) {
 /* Jetons des assistants IA (MCP) : accès limité aux Tâches, au Wiki, au Sponsoring et à la Galerie (lecture seule).
    Seule suppression permise : une tâche du Kanban (avec les mêmes droits que dans l'interface : son auteur ou le bureau). */
 const MCP_TOKEN_PREFIX = 'erpmcp_';
-const MCP_ALLOWED_PATHS = [/^\/api\/tasks(\/|\?|$)/, /^\/api\/sponsoring(\/|\?|$)/, /^\/api\/wiki(\/|\?|$)/, /^\/api\/auth\/me(\?|$)/];
+const MCP_ALLOWED_PATHS = [
+  /^\/api\/tasks(\/|\?|$)/,
+  /^\/api\/sponsoring(\/|\?|$)/,
+  /^\/api\/wiki(\/|\?|$)/,
+  /^\/api\/commandes(\/|\?|$)/, // commandes : consulter, demander, mettre à jour (pas de suppression)
+  /^\/api\/auth\/me(\?|$)/,
+];
 const MCP_ALLOWED_DELETES = [/^\/api\/tasks\/\d+(\?|$)/];
 const MCP_READ_ONLY_PATHS = [
   /^\/api\/gallery\/(albums|photos)(\/|\?|$)/, // galerie : consultation seulement
@@ -112,7 +118,7 @@ async function authenticateMcpToken(req, res, next, token) {
         (['POST', 'PATCH'].includes(req.method) && MCP_WRITE_PATHS.some((re) => re.test(req.originalUrl)));
   if (!allowed) {
     return res.status(403).json({
-      error: 'Action non autorisée pour un assistant IA (tâches, wiki, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
+      error: 'Action non autorisée pour un assistant IA (tâches, wiki, commandes, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
     });
   }
   const found = await findMcpToken(token);

@@ -218,6 +218,8 @@ function buildServer({ token, me }) {
           ? 'Galerie : photos de l’asso en lecture seule, rangées par albums et sous-albums (galerie_chercher, galerie_album, galerie_photo) ; ' +
             'les outils renvoient des miniatures que tu peux regarder pour décrire ou choisir des photos, et des liens à donner au membre. '
           : '') +
+        'Commandes : demandes d’achat de l’asso (commandes_lister, commande_details, commande_creer, commande_modifier), visibles par tous les membres ; ' +
+          'statuts Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande et suivi du colis. Seuls le demandeur et le bureau modifient une commande. ' +
         (me.isBureau
           ? 'Trésorerie (bureau seulement) : comptes bancaires de l’asso, opérations (entrées et sorties) classées par catégorie, pôle et partenaire, ' +
             'pointées quand elles apparaissent sur le relevé bancaire (tresorerie_etat, tresorerie_operations, tresorerie_ajouter, tresorerie_modifier, tresorerie_virement). ' +
@@ -682,6 +684,7 @@ function buildServer({ token, me }) {
     })
   );
 
+  registerOrderTools(server, call, RO, RW);
   if (me.canGallery) registerGalleryTools(server, call, RO);
   if (me.isBureau) registerTreasuryTools(server, call, RO, RW);
   if (!me.canSponsoring) return server;
@@ -1089,6 +1092,172 @@ function registerGalleryTools(server, call, RO) {
 }
 
 
+/* ---------- Commandes (tous les membres validés) ---------- */
+
+const ORDER_STATUS = { requested: 'Demandée', pending: 'En attente', ordered: 'Commandée', delivered: 'Livrée', cancelled: 'Annulée' };
+const ORDER_OPEN = ['requested', 'pending', 'ordered'];
+
+function orderView(o, carriers) {
+  const view = {
+    id: o.id,
+    article: o.title,
+    fournisseur: o.supplier || null,
+    quantite: o.quantity,
+    montant_estime: o.estimatedAmount,
+    montant_paye: o.finalAmount,
+    pole: o.pole?.name || null,
+    pour_le: o.neededBy,
+    statut: ORDER_STATUS[o.status],
+    demandeur: o.requestedBy?.fullName || null,
+    demandee_le: String(o.createdAt).slice(0, 10),
+    peut_modifier: o.canEdit,
+  };
+  if (o.orderReference) view.numero_commande = o.orderReference;
+  if (o.trackingNumber) {
+    view.suivi = { transporteur: carriers.find((c) => c.key === o.carrier)?.label || null, numero: o.trackingNumber, lien: o.trackingUrl };
+  }
+  if (o.expectedDelivery) view.livraison_prevue = o.expectedDelivery;
+  if (o.deliveredAt) view.livree_le = String(o.deliveredAt).slice(0, 10);
+  return view;
+}
+
+function registerOrderTools(server, call, RO, RW) {
+  const load = () => call('GET', '/commandes');
+  const statusKey = z.enum(['requested', 'pending', 'ordered', 'delivered', 'cancelled']);
+  const statusHelp = 'requested = Demandée, pending = En attente, ordered = Commandée, delivered = Livrée, cancelled = Annulée';
+  const requestFields = {
+    fournisseur: z.string().max(150).nullable().optional(),
+    lien: z.string().max(2000).nullable().optional().describe('Page produit ou panier (https://…)'),
+    quantite: z.number().int().min(1).max(100000).optional(),
+    montant_estime: z.number().min(0).max(100000000).nullable().optional().describe('Montant TTC estimé en euros'),
+    pole: z.string().nullable().optional().describe('Pôle concerné (voir pericles_reference)'),
+    pour_le: dateSchema.nullable().optional().describe('Date à laquelle il faut l’avoir, AAAA-MM-JJ'),
+    details: z.string().max(5000).nullable().optional().describe('Pourquoi, références exactes, alternatives'),
+  };
+  async function requestBody(args, poles) {
+    const body = {};
+    if (args.article !== undefined) body.title = args.article;
+    if (args.fournisseur !== undefined) body.supplier = args.fournisseur;
+    if (args.lien !== undefined) body.url = args.lien;
+    if (args.quantite !== undefined) body.quantity = args.quantite;
+    if (args.montant_estime !== undefined) body.estimatedAmount = args.montant_estime;
+    if (args.pole !== undefined) body.poleId = args.pole === null ? null : findByName(poles, args.pole, 'Pôle').id;
+    if (args.pour_le !== undefined) body.neededBy = args.pour_le;
+    if (args.details !== undefined) body.details = args.details;
+    return body;
+  }
+
+  server.registerTool(
+    'commandes_lister',
+    {
+      title: 'Lister les commandes',
+      description: 'Liste les demandes de commande (les plus récentes d’abord). Par défaut : celles en cours (demandées, en attente ou commandées).',
+      inputSchema: {
+        statut: z.enum(['en_cours', 'toutes', 'requested', 'pending', 'ordered', 'delivered', 'cancelled']).optional().describe(`en_cours (défaut), toutes, ou ${statusHelp}`),
+        mes_demandes: z.boolean().optional().describe('Seulement les demandes du membre connecté'),
+        pole: z.string().optional(),
+        recherche: z.string().optional().describe('Texte cherché dans l’article, le fournisseur, les détails et le n° de commande'),
+        limite: z.number().int().min(1).max(200).optional().describe('50 par défaut'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ statut = 'en_cours', mes_demandes, pole, recherche, limite = 50 }) => {
+      const [{ orders, poles, carriers }, me] = await Promise.all([load(), mes_demandes ? call('GET', '/auth/me') : null]);
+      let list = orders;
+      if (statut === 'en_cours') list = list.filter((o) => ORDER_OPEN.includes(o.status));
+      else if (statut !== 'toutes') list = list.filter((o) => o.status === statut);
+      if (mes_demandes) list = list.filter((o) => o.requestedBy?.id === me.user.id);
+      if (pole) list = list.filter((o) => o.pole?.id === findByName(poles, pole, 'Pôle').id);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((o) => norm(`${o.title} ${o.supplier} ${o.details} ${o.orderReference}`).includes(q));
+      }
+      return { total: list.length, commandes: list.slice(0, limite).map((o) => orderView(o, carriers)) };
+    })
+  );
+
+  server.registerTool(
+    'commande_details',
+    {
+      title: 'Détails d’une commande',
+      description: 'Détails, lien produit et historique (changements de statut, messages) d’une commande.',
+      inputSchema: { id: z.number().int().positive() },
+      annotations: RO,
+    },
+    handler(async ({ id }) => {
+      const { orders, carriers } = await load();
+      const o = orders.find((x) => x.id === id);
+      if (!o) throw new ToolError(`Commande ${id} introuvable`);
+      return {
+        ...orderView(o, carriers),
+        lien: o.url || null,
+        details: o.details || null,
+        historique: o.events.map((e) => ({
+          date: e.date,
+          auteur: e.author,
+          evenement: { created: 'demande', status: `statut : ${ORDER_STATUS[e.status]}`, tracking: 'suivi du colis renseigné', expense: 'dépense enregistrée en trésorerie', edited: 'demande modifiée', comment: 'message' }[e.kind] || e.kind,
+          ...(e.note ? { message: e.note } : {}),
+        })),
+      };
+    })
+  );
+
+  server.registerTool(
+    'commande_creer',
+    {
+      title: 'Demander une commande',
+      description: 'Envoie une demande de commande au nom du membre connecté (statut « Demandée ») ; le bureau est prévenu par mail.',
+      inputSchema: { article: z.string().min(1).max(200).describe('Ex : « 20 roulements 6205-2RS »'), ...requestFields },
+      annotations: RW,
+    },
+    handler(async (args) => {
+      const { poles, carriers } = await load();
+      const { order } = await call('POST', '/commandes', await requestBody(args, poles));
+      return { creee: orderView(order, carriers) };
+    })
+  );
+
+  server.registerTool(
+    'commande_modifier',
+    {
+      title: 'Mettre à jour une commande',
+      description:
+        'Change le statut d’une commande, son n° de commande, le transporteur et le n° de suivi du colis, la livraison prévue, le montant payé, ' +
+        'ou corrige la demande. Réservé au demandeur et au bureau. « message » est joint au changement et envoyé au demandeur par mail.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        statut: statusKey.optional().describe(statusHelp),
+        numero_commande: z.string().max(100).nullable().optional(),
+        transporteur: z.enum(['laposte', 'chronopost', 'dhl', 'ups', 'fedex', 'dpd', 'gls', 'mondialrelay', 'other']).nullable().optional(),
+        numero_suivi: z.string().max(300).nullable().optional().describe('Numéro (ou lien) de suivi du colis'),
+        livraison_prevue: dateSchema.nullable().optional(),
+        montant_paye: z.number().min(0).max(100000000).nullable().optional(),
+        message: z.string().max(1000).optional(),
+        article: z.string().min(1).max(200).optional(),
+        ...requestFields,
+      },
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async ({ id, ...args }) => {
+      const { orders, poles, carriers } = await load();
+      const current = orders.find((o) => o.id === id);
+      if (!current) throw new ToolError(`Commande ${id} introuvable`);
+      if (!current.canEdit) throw new ToolError(`Seuls le demandeur (${current.requestedBy?.fullName || 'inconnu'}) et le bureau peuvent modifier cette commande`);
+      const body = await requestBody(args, poles);
+      if (args.statut !== undefined) body.status = args.statut;
+      if (args.numero_commande !== undefined) body.orderReference = args.numero_commande;
+      if (args.transporteur !== undefined) body.carrier = args.transporteur;
+      if (args.numero_suivi !== undefined) body.trackingNumber = args.numero_suivi;
+      if (args.livraison_prevue !== undefined) body.expectedDelivery = args.livraison_prevue;
+      if (args.montant_paye !== undefined) body.finalAmount = args.montant_paye;
+      if (args.message !== undefined) body.note = args.message;
+      if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
+      const { order } = await call('PATCH', `/commandes/${id}`, body);
+      return { modifiee: orderView(order, carriers) };
+    })
+  );
+}
+
 /* ---------- Trésorerie (bureau seulement) ---------- */
 
 const signedEuro = (n) => Math.round(n * 100) / 100;
@@ -1371,4 +1540,4 @@ function registerTreasuryTools(server, call, RO, RW) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView };
+module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView };

@@ -37,6 +37,8 @@ function NotificationsSection({ initial }) {
     taskReminders: initial?.taskReminders !== false,
     weeklyDigest: initial?.weeklyDigest !== false,
     taskAssigned: initial?.taskAssigned !== false,
+    orders: initial?.orders !== false,
+    expenses: initial?.expenses !== false,
   });
   const [state, run] = useFormState();
   const toggle = (key, value) =>
@@ -76,6 +78,14 @@ function NotificationsSection({ initial }) {
           onChange={(e) => toggle('taskAssigned', e.target.checked)}
         />
         <span>Mail quand quelqu'un m'assigne une tâche</span>
+      </label>
+      <label className="checkbox-line">
+        <input type="checkbox" checked={prefs.orders} disabled={state.busy} onChange={(e) => toggle('orders', e.target.checked)} />
+        <span>Mail quand une de mes demandes de commande avance (statut, suivi du colis) ; pour le bureau, à chaque nouvelle demande</span>
+      </label>
+      <label className="checkbox-line">
+        <input type="checkbox" checked={prefs.expenses} disabled={state.busy} onChange={(e) => toggle('expenses', e.target.checked)} />
+        <span>Mail quand une de mes notes de frais change de statut ; pour le bureau, à chaque note déposée ou complétée</span>
       </label>
       {state.error && <div role="alert" className="alert alert-error section-alert">{state.error}</div>}
       {state.success && <p className="muted small">{state.success}</p>}

@@ -23,6 +23,20 @@ export const NAV_SECTIONS = [
         badge: (r) => r.myUrgentTasks && { count: r.myUrgentTasks, text: `${r.myUrgentTasks} de tes tâches en retard ou à échéance sous 3 jours` },
       },
       {
+        to: '/commandes',
+        label: 'Commandes',
+        icon: 'package',
+        show: (r) => r.isMember,
+        badge: (r) => r.newOrders && { count: r.newOrders, text: `${r.newOrders} demande(s) de commande à traiter` },
+      },
+      {
+        to: '/notes-de-frais',
+        label: 'Notes de frais',
+        icon: 'receipt',
+        show: (r) => r.isMember,
+        badge: (r) => r.newExpenses && { count: r.newExpenses, text: `${r.newExpenses} note(s) de frais à traiter` },
+      },
+      {
         to: '/sponsoring',
         label: 'Sponsoring',
         icon: 'briefcase',
@@ -66,6 +80,8 @@ export function navRights(session) {
     pending: p.pendingProspects || 0,
     urgentCounterparts: (canSponsoring && p.urgentCounterparts) || 0,
     myUrgentTasks: p.myUrgentTasks || 0,
+    newOrders: p.newOrders || 0,
+    newExpenses: p.newExpenses || 0,
   };
 }
 
@@ -107,6 +123,20 @@ const ICONS = {
     <>
       <rect x="2" y="7" width="20" height="14" rx="2" />
       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5z" />
+      <path d="M9 9h6M9 13h6" />
+    </>
+  ),
+  package: (
+    <>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+      <path d="m3 8 9 5 9-5" />
+      <path d="M12 13v8" />
+      <path d="m7.5 5.5 9 5" />
     </>
   ),
   wallet: (
