@@ -157,6 +157,74 @@ function MemberRow({ member }) {
   );
 }
 
+// Vue en cartes : le nom est un vrai lien, étendu à toute la carte (::after) ; LinkedIn reste cliquable au-dessus
+function MemberCard({ member }) {
+  const shown = member.competitions.slice(0, 2);
+  const hidden = member.competitions.length - shown.length;
+  const hasFooter = member.competitions.length > 0 || member.linkedinUrl;
+
+  return (
+    <li className="card member-card">
+      <div className="member-card-banner" aria-hidden="true" />
+      <Avatar url={member.avatarUrl} name={member.fullName} className="avatar member-card-avatar" />
+      <div className="member-card-body">
+        <h2 className="member-card-name">
+          <Link to={`/member/${member.id}`} className="member-card-link">
+            {member.fullName}
+          </Link>
+        </h2>
+        <p className="member-card-promo">{member.promo ? `Promo ${member.promo}` : 'Promo non renseignée'}</p>
+        <StatusBadge status={member.status} isBureau={member.isBureau} />
+        {member.currentRoles.length > 0 && (
+          <ul className="member-card-roles" aria-label="Rôles actuels">
+            {member.currentRoles.map((role) => (
+              <li key={role.id}>
+                <span className="member-card-role">{role.name}</span>
+                {role.pole && <span className="member-card-pole">{role.pole}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <TagList tags={member.tags} />
+      </div>
+      {hasFooter && (
+        <div className="member-card-footer">
+          <div className="cell-chips">
+            {shown.map((c) => (
+              <span key={c.id} className="chip">
+                {shortCompetition(c)}
+              </span>
+            ))}
+            {hidden > 0 && (
+              <span className="chip">
+                +{hidden}
+                <span className="sr-only"> compétition{hidden > 1 ? 's' : ''}</span>
+              </span>
+            )}
+          </div>
+          {member.linkedinUrl && (
+            <a
+              href={member.linkedinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`LinkedIn de ${member.fullName}`}
+              title="LinkedIn"
+              className="linkedin-icon member-card-linkedin"
+            >
+              in
+            </a>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+const VIEWS = [
+  { key: 'cartes', label: 'Cartes' },
+  { key: 'liste', label: 'Liste' },
+];
+
 export default function Annuaire() {
   const [members, setMembers] = useState([]);
   const [academicYear, setAcademicYear] = useState('');
@@ -172,6 +240,7 @@ export default function Annuaire() {
   const promoFilter = params.get('promo') || '';
   const sortKey = params.get('tri') || 'name';
   const sortDir = params.get('ordre') || 'asc';
+  const view = params.get('vue') === 'liste' ? 'liste' : 'cartes';
 
   const updateParams = (changes) => {
     const next = new URLSearchParams(params);
@@ -194,8 +263,11 @@ export default function Annuaire() {
   }, []);
 
   const counts = useMemo(() => {
-    const result = { all: members.length };
-    for (const m of members) result[m.status] = (result[m.status] || 0) + 1;
+    const result = { all: members.length, bureau: 0 };
+    for (const m of members) {
+      result[m.status] = (result[m.status] || 0) + 1;
+      if (m.isBureau) result.bureau += 1;
+    }
     return result;
   }, [members]);
 
@@ -255,89 +327,135 @@ export default function Annuaire() {
   if (error) return <div role="alert" className="alert alert-error">{error.message}</div>;
 
   return (
-    <>
-      <div className="page-header">
+    <div className="directory-page">
+      <div className="page-header directory-header">
         <div>
+          {academicYear && <p className="directory-eyebrow">Année {academicYear}</p>}
           <h1>Annuaire</h1>
-          {academicYear && <p className="muted">Année {academicYear}</p>}
+          <p className="muted">Les membres d’ARECE, d’hier et d’aujourd’hui</p>
         </div>
-        <input
-          type="search"
-          className="search"
-          aria-label="Rechercher dans l’annuaire"
-          placeholder="Rechercher un nom, un rôle, un tag…"
-          value={search}
-          onChange={(e) => updateParams({ q: e.target.value })}
-        />
+        <div className="directory-search">
+          <svg className="directory-search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+            <path d="M16.5 16.5 21 21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <input
+            type="search"
+            className="search"
+            aria-label="Rechercher dans l’annuaire"
+            placeholder="Rechercher un nom, un rôle, un tag…"
+            value={search}
+            onChange={(e) => updateParams({ q: e.target.value })}
+          />
+        </div>
       </div>
 
-      <div className="filters">
+      {/* Compteurs par statut, qui servent aussi de filtre */}
+      <div className="directory-stats" role="group" aria-label="Filtrer par statut">
         {FILTERS.map((f) => (
           <button
             key={f.key}
             type="button"
-            className={`filter ${filter === f.key ? 'filter-active' : ''}`}
+            className={`kpi kpi-button directory-stat directory-stat-${f.key} ${filter === f.key ? 'is-active' : ''}`}
+            aria-pressed={filter === f.key}
             onClick={() => updateParams({ statut: f.key === 'all' ? null : f.key })}
           >
-            {f.label} <span className="filter-count">{counts[f.key] || 0}</span>
+            <span className="kpi-label">{f.label}</span>
+            <span className="kpi-value">{counts[f.key] || 0}</span>
+            {f.key === 'all' && counts.bureau > 0 && <span className="kpi-sub">dont {counts.bureau} au bureau</span>}
           </button>
         ))}
-        {availableTags.length > 0 && (
-          <div className="tag-anchor">
-            {selectedTag ? (
-              <span className="filter filter-tag-selected">
-                <button type="button" className="filter-tag-open" onClick={() => setTagPickerOpen((o) => !o)}>
-                  <TagPill tag={selectedTag} />
-                </button>
+      </div>
+
+      <div className="directory-toolbar">
+        <div className="filters">
+          {availableTags.length > 0 && (
+            <div className="tag-anchor">
+              {selectedTag ? (
+                <span className="filter filter-tag-selected">
+                  <button type="button" className="filter-tag-open" onClick={() => setTagPickerOpen((o) => !o)}>
+                    <TagPill tag={selectedTag} />
+                  </button>
+                  <button
+                    type="button"
+                    className="filter-tag-clear"
+                    onClick={() => updateParams({ tag: null })}
+                    aria-label="Retirer le filtre de tag"
+                    title="Retirer le filtre"
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : (
                 <button
                   type="button"
-                  className="filter-tag-clear"
-                  onClick={() => updateParams({ tag: null })}
-                  aria-label="Retirer le filtre de tag"
-                  title="Retirer le filtre"
+                  className="filter"
+                  onClick={() => setTagPickerOpen((o) => !o)}
+                  aria-expanded={tagPickerOpen}
                 >
-                  ×
+                  Tags ▾
                 </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="filter"
-                onClick={() => setTagPickerOpen((o) => !o)}
-                aria-expanded={tagPickerOpen}
-              >
-                Tags ▾
-              </button>
-            )}
-            {tagPickerOpen && (
-              <TagPicker
-                options={availableTags}
-                selectedIds={new Set(tagFilter ? [tagFilter] : [])}
-                onSelect={(tag) => {
-                  updateParams({ tag: tag.id === tagFilter ? null : tag.id });
-                  setTagPickerOpen(false);
-                }}
-                onClose={() => setTagPickerOpen(false)}
-                placeholder="Filtrer par tag"
-              />
-            )}
-          </div>
-        )}
-        {availablePromos.length > 0 && (
+              )}
+              {tagPickerOpen && (
+                <TagPicker
+                  options={availableTags}
+                  selectedIds={new Set(tagFilter ? [tagFilter] : [])}
+                  onSelect={(tag) => {
+                    updateParams({ tag: tag.id === tagFilter ? null : tag.id });
+                    setTagPickerOpen(false);
+                  }}
+                  onClose={() => setTagPickerOpen(false)}
+                  placeholder="Filtrer par tag"
+                />
+              )}
+            </div>
+          )}
+          {availablePromos.length > 0 && (
+            <select
+              className={`filter promo-filter ${promoFilter ? 'filter-active' : ''}`}
+              value={promoFilter}
+              onChange={(e) => updateParams({ promo: e.target.value })}
+              aria-label="Filtrer par promo"
+            >
+              <option value="">Toutes les promos</option>
+              {availablePromos.map((promo) => (
+                <option key={promo} value={promo}>
+                  Promo {promo}
+                </option>
+              ))}
+            </select>
+          )}
+          {/* Tri : seul moyen de trier en vue Cartes (et sur mobile, où les en-têtes du tableau sont masqués) */}
           <select
-            className={`filter promo-filter ${promoFilter ? 'filter-active' : ''}`}
-            value={promoFilter}
-            onChange={(e) => updateParams({ promo: e.target.value })}
-            aria-label="Filtrer par promo"
+            className="filter directory-sort"
+            aria-label="Trier l’annuaire"
+            value={`${sortKey}:${sortDir}`}
+            onChange={(e) => {
+              const [tri, ordre] = e.target.value.split(':');
+              updateParams({ tri: tri === 'name' ? null : tri, ordre: ordre === 'asc' ? null : ordre });
+            }}
           >
-            <option value="">Toutes les promos</option>
-            {availablePromos.map((promo) => (
-              <option key={promo} value={promo}>
-                Promo {promo}
-              </option>
-            ))}
+            <option value="name:asc">Tri : nom (A → Z)</option>
+            <option value="name:desc">Tri : nom (Z → A)</option>
+            <option value="status:asc">Tri : statut</option>
+            <option value="promo:desc">Tri : promo (récentes)</option>
+            <option value="promo:asc">Tri : promo (anciennes)</option>
+            <option value="role:asc">Tri : rôle actuel</option>
           </select>
-        )}
+        </div>
+        <div className="view-switch" role="group" aria-label="Affichage">
+          {VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              className={view === v.key ? 'is-active' : ''}
+              aria-pressed={view === v.key}
+              onClick={() => updateParams({ vue: v.key === 'cartes' ? null : v.key })}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="results-bar">
@@ -346,39 +464,28 @@ export default function Annuaire() {
           {visibleMembers.length} membre{visibleMembers.length > 1 ? 's' : ''}
           {hasFilters && ` sur ${members.length}`}
         </span>
-        <div className="results-actions">
-          {hasFilters && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => updateParams({ q: null, statut: null, tag: null, promo: null })}
-            >
-              Réinitialiser les filtres
-            </button>
-          )}
-          {/* Sur mobile les en-têtes de colonnes sont masqués : le tri passe par cette liste */}
-          <label className="mobile-sort">
-            Trier
-            <select
-              value={`${sortKey}:${sortDir}`}
-              onChange={(e) => {
-                const [tri, ordre] = e.target.value.split(':');
-                updateParams({ tri: tri === 'name' ? null : tri, ordre: ordre === 'asc' ? null : ordre });
-              }}
-            >
-              <option value="name:asc">Nom (A → Z)</option>
-              <option value="name:desc">Nom (Z → A)</option>
-              <option value="status:asc">Statut</option>
-              <option value="promo:desc">Promo (récentes)</option>
-              <option value="promo:asc">Promo (anciennes)</option>
-              <option value="role:asc">Rôle actuel</option>
-            </select>
-          </label>
-        </div>
+        {hasFilters && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => updateParams({ q: null, statut: null, tag: null, promo: null })}
+          >
+            Réinitialiser les filtres
+          </button>
+        )}
       </div>
 
       {visibleMembers.length === 0 ? (
-        <p className="muted empty-state">Aucun membre ne correspond.</p>
+        <div className="directory-empty">
+          <p>Aucun membre ne correspond.</p>
+          {hasFilters && <p className="muted small">Essaie une autre recherche ou réinitialise les filtres.</p>}
+        </div>
+      ) : view === 'cartes' ? (
+        <ul className="member-grid" aria-label={`Membres de l’annuaire (${visibleMembers.length})`}>
+          {visibleMembers.map((m) => (
+            <MemberCard key={m.id} member={m} />
+          ))}
+        </ul>
       ) : (
         <div className="card directory">
           <table className="directory-table">
@@ -398,6 +505,6 @@ export default function Annuaire() {
           </table>
         </div>
       )}
-    </>
+    </div>
   );
 }
