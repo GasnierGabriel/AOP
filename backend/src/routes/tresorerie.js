@@ -98,7 +98,8 @@ async function log(client, req, action, entityId, summary, before = null, after 
   await client.query(
     `INSERT INTO treasury_log (user_id, via_mcp, action, entity_id, summary, before, after)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [req.user.id, Boolean(req.viaAssistant), action, entityId, summary.slice(0, 400), before, after]
+    // JSON.stringify : pg convertirait un tableau JavaScript en tableau PostgreSQL, pas en JSON
+    [req.user.id, Boolean(req.viaAssistant), action, entityId, summary.slice(0, 400), before && JSON.stringify(before), after && JSON.stringify(after)]
   );
 }
 
