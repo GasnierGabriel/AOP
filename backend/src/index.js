@@ -16,6 +16,7 @@ const galleryRoutes = require('./routes/gallery');
 const accueilRoutes = require('./routes/accueil');
 const tresorerieRoutes = require('./routes/tresorerie');
 const commandesRoutes = require('./routes/commandes');
+const notesDeFraisRoutes = require('./routes/notesDeFrais');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
 const { startSponsoringExportScheduler } = require('./sponsoringExport');
@@ -31,6 +32,8 @@ mountMcp(app);
 app.use(cors({
   origin: (process.env.CORS_ORIGIN || 'http://localhost:3001').split(',').map((o) => o.trim()),
 }));
+// Notes de frais : justificatifs envoyés en base64 dans le corps (25 Mo au plus, soit ~34 Mo encodés)
+app.use('/api/notes-de-frais', express.json({ limit: '36mb' }));
 app.use(express.json({ limit: '512kb' })); // pages du wiki : jusqu'à 100 000 caractères
 
 app.get('/api/health', async (req, res) => {
@@ -53,6 +56,7 @@ app.use('/api/gallery', galleryRoutes);
 app.use('/api/accueil', accueilRoutes);
 app.use('/api/tresorerie', tresorerieRoutes);
 app.use('/api/commandes', commandesRoutes);
+app.use('/api/notes-de-frais', notesDeFraisRoutes);
 app.use('/api/mcp', mcpApiRouter);
 
 app.use('/api', (req, res) => {
@@ -94,6 +98,8 @@ waitForDatabase()
     app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
     startSponsoringExportScheduler({ loadSponsors: sponsoringRoutes.loadAllSponsors });
+    // Notes de frais : IBAN effacés 90 jours après la clôture (vérifié toutes les 6 heures)
+    setInterval(() => notesDeFraisRoutes.purgeExpiredIbans().catch((err) => console.error('Notes de frais : purge des IBAN', err)), 6 * 3600 * 1000).unref();
   })
   .catch((err) => {
     console.error('❌ Démarrage impossible (PostgreSQL ou migration)', err);

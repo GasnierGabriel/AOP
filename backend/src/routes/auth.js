@@ -177,6 +177,7 @@ router.get('/me', authenticateToken, async (req, res) => {
     weeklyDigest: req.user.notify_weekly_digest !== false,
     taskAssigned: req.user.notify_task_assigned !== false,
     orders: req.user.notify_orders !== false,
+    expenses: req.user.notify_expenses !== false,
   };
   const permissions = {
     canViewDirectory: req.user.is_bureau || req.user.status !== 'prospect',
@@ -203,6 +204,9 @@ router.get('/me', authenticateToken, async (req, res) => {
     // Demandes de commande pas encore traitées (badge « Commandes » du menu)
     const orders = await query("SELECT COUNT(*)::int AS count FROM purchase_orders WHERE status = 'requested'");
     permissions.newOrders = orders.rows[0].count;
+    // Notes de frais déposées ou complétées, pas encore prises en main (badge « Notes de frais »)
+    const expenses = await query("SELECT COUNT(*)::int AS count FROM expense_reports WHERE status = 'submitted'");
+    permissions.newExpenses = expenses.rows[0].count;
   } else {
     delete user.level;
   }
@@ -237,6 +241,7 @@ const NOTIFICATION_COLUMNS = {
   weeklyDigest: 'notify_weekly_digest',
   taskAssigned: 'notify_task_assigned',
   orders: 'notify_orders',
+  expenses: 'notify_expenses',
 };
 router.put('/notifications', authenticateToken, async (req, res) => {
   const body = req.body || {};

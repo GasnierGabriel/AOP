@@ -3195,3 +3195,67 @@ a.accueil-item-title:hover { color: var(--link); }
   .order-table .member-row .col-amount { grid-column: 2; grid-row: 2; }
   .order-table .member-row .col-tracking { grid-column: 1 / -1; grid-row: 3; }
 }
+
+/* Notes de frais */
+.expense-status-submitted { --status: #2563c9; --status-bg: #e6eefb; }
+.expense-status-reviewing { --status: #6741d9; --status-bg: #efeafd; }
+.expense-status-needs_info { --status: #b54708; --status-bg: #fdefe3; }
+.expense-status-approved { --status: #0b7285; --status-bg: #e3f6f8; }
+.expense-status-paid { --status: #1e7a3c; --status-bg: #e3f4e9; }
+.expense-status-rejected { --status: #b3121f; --status-bg: #fdecee; }
+.field-error { color: var(--error, #b3121f); }
+.receipt-picker .field-hint,
+.expense-form .field-hint { display: block; margin: 2px 0 6px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.link-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.expense-public-card { max-width: 640px; }
+.expense-public-card h1 { overflow-wrap: anywhere; }
+.expense-trap { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.expense-form { position: relative; }
+.expense-bank { margin: 4px 0 12px; padding: 12px 14px 4px; border: 1px solid var(--border); border-radius: 6px; }
+.expense-bank legend { padding: 0 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.receipt-picker { margin: 4px 0 14px; }
+.receipt-list { margin: 0 0 8px; padding: 0; list-style: none; }
+.receipt-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+.receipt-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.expense-consent { margin: 4px 0 12px; font-size: 0.85rem; }
+.expense-ref { margin: 0 0 4px; }
+.expense-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 12px; }
+.expense-amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.expense-iban { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
+.expense-external { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #fdefe3; color: #b54708; font-size: 0.7rem; font-weight: 600; }
+.expense-request { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid #b54708; background: #fdf6ef; overflow-wrap: anywhere; }
+.expense-files { margin: 0 0 12px; }
+.expense-files h3 { margin: 0 0 6px; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.expense-files ul { margin: 0; padding: 0; list-style: none; }
+.expense-files li { padding: 3px 0; overflow-wrap: anywhere; }
+.expense-complete { margin: 0 0 16px; padding: 14px; border: 1px solid #f0c79f; border-radius: 6px; background: #fffaf5; }
+.expense-complete h3 { margin: 0 0 8px; font-size: 1rem; }
+.expense-iban-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.expense-iban-box code { padding: 6px 10px; border-radius: 4px; background: var(--surface-2); font-size: 0.9rem; overflow-wrap: anywhere; }
+.expense-bureau-form { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.expense-status-hint { align-self: end; padding-bottom: 10px; }
+.order-timeline li.is-internal .order-timeline-note { border-left-color: #6741d9; background: #f6f3fe; }
+.expense-internal-tag { color: #6741d9; font-size: 0.75rem; }
+.expense-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 16px; padding: 10px 14px; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: var(--radius); color: var(--muted); font-size: 0.85rem; }
+.expense-share a { color: var(--white); overflow-wrap: anywhere; }
+.expense-table .col-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.expense-table .col-date { white-space: nowrap; }
+.expense-steps { display: flex; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: step; }
+.expense-steps li { position: relative; flex: 1; padding-top: 22px; color: var(--muted); font-size: 0.75rem; text-align: center; }
+.expense-steps li::before { content: ''; position: absolute; top: 4px; left: 50%; width: 12px; height: 12px; border: 2px solid var(--border); border-radius: 50%; background: var(--white, #fff); transform: translateX(-50%); z-index: 1; }
+.expense-steps li + li::after { content: ''; position: absolute; top: 10px; right: 50%; width: 100%; height: 2px; background: var(--border); }
+.expense-steps li.is-done,
+.expense-steps li.is-current { color: var(--text); font-weight: 600; }
+.expense-steps li.is-done::before { border-color: #1e7a3c; background: #1e7a3c; }
+.expense-steps li.is-current::before { border-color: #2563c9; background: #e6eefb; }
+.expense-steps li.is-done + li::after,
+.expense-steps li.is-done + li.is-current::after { background: #1e7a3c; }
+@media (max-width: 47.5em) {
+  .expense-table .member-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .expense-table .member-row .col-name { grid-column: 1; grid-row: 1; }
+  .expense-table .member-row .col-amount { grid-column: 2; grid-row: 1; }
+  .expense-table .member-row .col-requester { grid-column: 1; grid-row: 2; font-size: 0.82rem; }
+  .expense-table .member-row .col-status { grid-column: 2; grid-row: 2; }
+  .expense-table .member-row .col-date { display: none; }
+}
