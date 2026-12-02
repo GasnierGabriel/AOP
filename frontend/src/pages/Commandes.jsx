@@ -56,8 +56,7 @@ export default function Commandes({ session, onSessionChange }) {
     const order = data.orders.find((o) => o.id === openId);
     if (order) setDialog(order);
     updateParams({ commande: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, openId]);
+  }, [data, openId]); // updateParams volontairement hors dépendances (recréée à chaque rendu)
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
   if (!data) return <p className="muted">Chargement…</p>;
