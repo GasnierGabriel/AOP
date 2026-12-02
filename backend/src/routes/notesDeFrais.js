@@ -378,7 +378,8 @@ const loadForUser = async (req, res, { fullIban = false } = {}) => {
 router.get(
   '/:id',
   wrap(async (req, res) => {
-    const found = await loadForUser(req, res, { fullIban: req.query.iban === 'complet' });
+    // IBAN complet : bureau dans Périclès seulement, jamais à un assistant IA
+    const found = await loadForUser(req, res, { fullIban: req.query.iban === 'complet' && !req.viaAssistant });
     if (found) res.json({ report: found.report });
   })
 );

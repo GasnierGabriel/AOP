@@ -85,3 +85,22 @@ test('trésorerie : compte par id ou nom, compte unique implicite, rattachements
   assert.deepEqual(linkIds({}, data), {});
   assert.throws(() => linkIds({ categorie: 'Voyage' }, data), /introuvable/);
 });
+
+test('notes de frais : vue du membre et vue du bureau, jamais d’IBAN complet', () => {
+  const { expenseView } = require('../src/mcp/tools');
+  const r = {
+    id: 4, reference: 'NDF-2026-0004', title: 'Péage', amount: 42.5, expenseDate: '2026-11-20', status: 'needs_info', createdAt: '2026-12-02T10:00:00Z',
+    pole: null, files: [{}, {}], statusMessage: 'Ticket retour ?', submitter: { name: 'Jeanne', email: 'j@x.org', isExternal: true },
+    iban: 'FR76 •••• •••• 0189', treasuryOperationId: null,
+  };
+  const member = expenseView(r);
+  assert.equal(member.statut, 'À compléter');
+  assert.equal(member.justificatifs, 2);
+  assert.equal(member.dernier_message_du_bureau, 'Ticket retour ?');
+  assert.equal('demandeur' in member, false);
+  assert.equal('iban' in member, false);
+  const bureau = expenseView(r, { bureau: true });
+  assert.equal(bureau.demandeur, 'Jeanne');
+  assert.equal(bureau.externe, true);
+  assert.equal(bureau.iban, 'FR76 •••• •••• 0189 (masqué)');
+});
