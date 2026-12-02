@@ -218,10 +218,16 @@ function buildServer({ token, me }) {
           ? 'Galerie : photos de l’asso en lecture seule, rangées par albums et sous-albums (galerie_chercher, galerie_album, galerie_photo) ; ' +
             'les outils renvoient des miniatures que tu peux regarder pour décrire ou choisir des photos, et des liens à donner au membre. '
           : '') +
+        (me.isBureau
+          ? 'Trésorerie (bureau seulement) : comptes bancaires de l’asso, opérations (entrées et sorties) classées par catégorie, pôle et partenaire, ' +
+            'pointées quand elles apparaissent sur le relevé bancaire (tresorerie_etat, tresorerie_operations, tresorerie_ajouter, tresorerie_modifier, tresorerie_virement). ' +
+            'Avant d’enregistrer une opération, vérifie avec le membre le montant, le sens (entrée ou sortie), la date et le compte. ' +
+            'Ce sont des données financières confidentielles : ne les communique qu’au membre du bureau connecté. '
+          : '') +
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
-        `Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (${PUBLIC_URL}). ` +
+        `Tout le reste (commentaires, pages du wiki, partenaires${me.isBureau ? ', opérations de trésorerie' : ''}) se supprime dans Périclès (${PUBLIC_URL}). ` +
         'Appelle pericles_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
@@ -676,6 +682,8 @@ function buildServer({ token, me }) {
     })
   );
 
+  if (me.canGallery) registerGalleryTools(server, call, RO);
+  if (me.isBureau) registerTreasuryTools(server, call, RO, RW);
   if (!me.canSponsoring) return server;
 
   /* ---------- Sponsoring (bureau et tag « Sponsoring ») ---------- */
@@ -883,8 +891,6 @@ function buildServer({ token, me }) {
     })
   );
 
-  if (me.canGallery) registerGalleryTools(server, call, RO);
-
   return server;
 }
 
@@ -1082,4 +1088,287 @@ function registerGalleryTools(server, call, RO) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView };
+
+/* ---------- Trésorerie (bureau seulement) ---------- */
+
+const signedEuro = (n) => Math.round(n * 100) / 100;
+
+// Vue d'une opération pour l'assistant ; ref : { accounts, categories, poles, sponsors } par id
+function operationView(o, ref) {
+  return {
+    id: o.id,
+    date: o.date,
+    libelle: o.label,
+    montant: o.amount,
+    sens: o.amount > 0 ? 'entrée' : 'sortie',
+    compte: ref.accounts.get(o.accountId)?.name || null,
+    categorie: ref.categories.get(o.categoryId)?.name || null,
+    pole: ref.poles.get(o.poleId)?.name || null,
+    partenaire: ref.sponsors.get(o.sponsorId)?.name || null,
+    pointee: o.reconciled,
+    ...(o.transferGroup ? { virement_entre_comptes: true } : {}),
+    ...(o.notes ? { notes: o.notes } : {}),
+  };
+}
+
+const byIdMap = (list) => new Map(list.map((x) => [x.id, x]));
+const refMaps = (data) => ({
+  accounts: byIdMap(data.accounts),
+  categories: byIdMap(data.categories),
+  poles: byIdMap(data.poles),
+  sponsors: byIdMap(data.sponsors),
+});
+
+// Compte désigné par id ou nom ; facultatif s'il n'y a qu'un compte actif
+function findAccount(accounts, ref, { required = true } = {}) {
+  const active = accounts.filter((a) => !a.archived);
+  if (ref === undefined || ref === null || ref === '') {
+    if (!required) return null;
+    if (active.length === 1) return active[0];
+    throw new ToolError(
+      active.length ? `Précise le compte : ${active.map((a) => a.name).join(', ')}` : 'Aucun compte : le bureau doit d’abord créer un compte dans Périclès (Trésorerie › Comptes)'
+    );
+  }
+  if (typeof ref === 'number' || /^\d+$/.test(String(ref).trim())) {
+    const a = accounts.find((x) => x.id === Number(ref));
+    if (a) return a;
+  }
+  return findByName(accounts, String(ref), 'Compte');
+}
+
+// Rattachements (catégorie, pôle, partenaire) par nom → ids ; null retire, undefined ne change rien
+function linkIds(args, data) {
+  const out = {};
+  const link = (key, list, label, field) => {
+    if (args[key] === undefined) return;
+    out[field] = args[key] === null || args[key] === '' ? null : findByName(list, args[key], label).id;
+  };
+  link('categorie', data.categories, 'Catégorie', 'categoryId');
+  link('pole', data.poles, 'Pôle', 'poleId');
+  link('partenaire', data.sponsors, 'Partenaire', 'sponsorId');
+  return out;
+}
+
+function registerTreasuryTools(server, call, RO, RW) {
+  const load = () => call('GET', '/tresorerie');
+  const linkFields = {
+    categorie: z.string().nullable().optional().describe('Nom de la catégorie (voir tresorerie_etat), null pour la retirer'),
+    pole: z.string().nullable().optional().describe('Pôle concerné, null pour le retirer'),
+    partenaire: z.string().nullable().optional().describe('Partenaire du suivi sponsoring (ex : virement d’un sponsor), null pour le retirer'),
+    pointee: z.boolean().optional().describe('true si l’opération apparaît déjà sur le relevé bancaire'),
+    notes: z.string().max(2000).nullable().optional(),
+  };
+
+  server.registerTool(
+    'tresorerie_etat',
+    {
+      title: 'État de la trésorerie',
+      description:
+        'Soldes des comptes bancaires de l’asso (solde selon Périclès et solde pointé, à comparer au relevé), total, ' +
+        'entrées et sorties de la saison par catégorie, et listes des catégories, pôles et partenaires utilisables.',
+      inputSchema: {},
+      annotations: RO,
+    },
+    handler(async () => {
+      const data = await load();
+      const ref = refMaps(data);
+      const active = data.accounts.filter((a) => !a.archived);
+      const season = data.operations.filter((o) => o.date >= data.season.start && o.date <= data.season.end && !o.transferGroup);
+      const byCategory = new Map();
+      for (const o of season) {
+        const name = ref.categories.get(o.categoryId)?.name || 'Sans catégorie';
+        const row = byCategory.get(name) || { categorie: name, entrees: 0, sorties: 0 };
+        if (o.amount > 0) row.entrees = signedEuro(row.entrees + o.amount);
+        else row.sorties = signedEuro(row.sorties - o.amount);
+        byCategory.set(name, row);
+      }
+      const sum = (list, f) => signedEuro(list.reduce((s, x) => s + f(x), 0));
+      return {
+        date_du_jour: new Date().toISOString().slice(0, 10),
+        comptes: data.accounts.map((a) => ({
+          id: a.id,
+          nom: a.name,
+          banque: a.bank || null,
+          solde: a.balance,
+          solde_pointe: a.reconciledBalance,
+          operations_non_pointees: a.unreconciledCount,
+          derniere_operation: a.lastOperationDate,
+          solde_de_depart: { montant: a.openingBalance, au: a.openingDate },
+          ...(a.archived ? { archive: true } : {}),
+        })),
+        total: { solde: sum(active, (a) => a.balance), solde_pointe: sum(active, (a) => a.reconciledBalance) },
+        saison: {
+          periode: `${data.season.start} → ${data.season.end}`,
+          entrees: sum(season.filter((o) => o.amount > 0), (o) => o.amount),
+          sorties: sum(season.filter((o) => o.amount < 0), (o) => -o.amount),
+          par_categorie: [...byCategory.values()].sort((a, b) => b.entrees + b.sorties - (a.entrees + a.sorties)),
+        },
+        categories: data.categories.map((c) => ({ nom: c.name, type: { in: 'entrées', out: 'sorties', both: 'entrées et sorties' }[c.kind] })),
+        poles: data.poles.map((p) => p.name),
+        partenaires: data.sponsors.map((s) => s.name),
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_operations',
+    {
+      title: 'Opérations de trésorerie',
+      description: 'Liste les opérations (les plus récentes d’abord), avec filtres facultatifs. Montant positif = entrée, négatif = sortie.',
+      inputSchema: {
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        categorie: z.string().optional().describe('Nom de la catégorie, ou « aucune » pour les opérations sans catégorie'),
+        pole: z.string().optional(),
+        partenaire: z.string().optional(),
+        sens: z.enum(['entree', 'sortie']).optional(),
+        pointee: z.boolean().optional().describe('false : seulement les opérations pas encore vues sur le relevé'),
+        du: dateSchema.optional().describe('Date de début AAAA-MM-JJ (incluse)'),
+        au: dateSchema.optional().describe('Date de fin AAAA-MM-JJ (incluse)'),
+        recherche: z.string().optional().describe('Texte cherché dans le libellé et les notes'),
+        limite: z.number().int().min(1).max(300).optional().describe('Nombre maximum d’opérations (50 par défaut)'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ compte, categorie, pole, partenaire, sens, pointee, du, au, recherche, limite = 50 }) => {
+      const data = await load();
+      const ref = refMaps(data);
+      let list = data.operations;
+      if (compte !== undefined) {
+        const a = findAccount(data.accounts, compte);
+        list = list.filter((o) => o.accountId === a.id);
+      }
+      if (categorie !== undefined) {
+        const id = ['aucune', 'sans categorie', 'sans catégorie'].includes(norm(categorie)) ? null : findByName(data.categories, categorie, 'Catégorie').id;
+        list = list.filter((o) => o.categoryId === id);
+      }
+      if (pole) list = list.filter((o) => o.poleId === findByName(data.poles, pole, 'Pôle').id);
+      if (partenaire) list = list.filter((o) => o.sponsorId === findByName(data.sponsors, partenaire, 'Partenaire').id);
+      if (sens) list = list.filter((o) => (sens === 'entree' ? o.amount > 0 : o.amount < 0));
+      if (pointee !== undefined) list = list.filter((o) => o.reconciled === pointee);
+      if (du) list = list.filter((o) => o.date >= du);
+      if (au) list = list.filter((o) => o.date <= au);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((o) => norm(`${o.label} ${o.notes}`).includes(q));
+      }
+      return {
+        total: list.length,
+        somme: signedEuro(list.reduce((s, o) => s + o.amount, 0)),
+        operations: list.slice(0, limite).map((o) => operationView(o, ref)),
+      };
+    })
+  );
+
+  const amountFields = {
+    sens: z.enum(['entree', 'sortie']).describe('entree = argent reçu, sortie = dépense'),
+    montant: z.number().positive().max(100000000).describe('Montant en euros, positif (le sens est donné par « sens »)'),
+  };
+
+  server.registerTool(
+    'tresorerie_ajouter',
+    {
+      title: 'Ajouter une opération',
+      description:
+        'Enregistre une entrée ou une sortie d’argent sur un compte. Le compte peut être omis s’il n’y en a qu’un. ' +
+        'Confirme d’abord le montant, le sens, la date et le compte avec le membre.',
+      inputSchema: {
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        date: dateSchema.optional().describe('Date de l’opération AAAA-MM-JJ (aujourd’hui par défaut)'),
+        libelle: z.string().min(1).max(300).describe('Ex : « Virement Safran – sponsoring S27 », « Achat roulements SKF »'),
+        ...amountFields,
+        ...linkFields,
+      },
+      annotations: RW,
+    },
+    handler(async (args) => {
+      const data = await load();
+      const account = findAccount(data.accounts, args.compte);
+      const body = {
+        accountId: account.id,
+        date: args.date || new Date().toISOString().slice(0, 10),
+        label: args.libelle,
+        amount: args.sens === 'sortie' ? -args.montant : args.montant,
+        reconciled: Boolean(args.pointee),
+        notes: args.notes ?? null,
+        ...linkIds(args, data),
+      };
+      const { operation, account: after } = await call('POST', '/tresorerie/operations', body);
+      return { ajoutee: operationView(operation, refMaps(data)), nouveau_solde: { compte: after.name, solde: after.balance } };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_modifier',
+    {
+      title: 'Modifier une opération',
+      description:
+        'Modifie une opération (seuls les champs fournis changent) : la pointer après l’avoir vue sur le relevé, corriger un montant, ' +
+        'changer sa catégorie… Pour un virement entre comptes, date, libellé et montant sont appliqués aux deux côtés.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        date: dateSchema.optional(),
+        libelle: z.string().min(1).max(300).optional(),
+        sens: amountFields.sens.optional(),
+        montant: amountFields.montant.optional(),
+        ...linkFields,
+      },
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async ({ id, ...args }) => {
+      const data = await load();
+      const current = data.operations.find((o) => o.id === id);
+      if (!current) throw new ToolError(`Opération ${id} introuvable`);
+      const body = { ...linkIds(args, data) };
+      if (args.compte !== undefined) body.accountId = findAccount(data.accounts, args.compte).id;
+      if (args.date !== undefined) body.date = args.date;
+      if (args.libelle !== undefined) body.label = args.libelle;
+      if (args.montant !== undefined || args.sens !== undefined) {
+        const montant = args.montant ?? Math.abs(current.amount);
+        const sens = args.sens ?? (current.amount > 0 ? 'entree' : 'sortie');
+        body.amount = sens === 'sortie' ? -montant : montant;
+      }
+      if (args.pointee !== undefined) body.reconciled = args.pointee;
+      if (args.notes !== undefined) body.notes = args.notes;
+      if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
+      const { operation, accounts } = await call('PATCH', `/tresorerie/operations/${id}`, body);
+      return {
+        modifiee: operationView(operation, refMaps(data)),
+        soldes: accounts.map((a) => ({ compte: a.name, solde: a.balance, solde_pointe: a.reconciledBalance })),
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_virement',
+    {
+      title: 'Virement entre comptes',
+      description: 'Enregistre un virement d’un compte de l’asso vers un autre (ex : compte courant → livret) : une sortie et une entrée liées.',
+      inputSchema: {
+        de: z.union([z.number().int().positive(), z.string()]).describe('Compte débité (id ou nom)'),
+        vers: z.union([z.number().int().positive(), z.string()]).describe('Compte crédité (id ou nom)'),
+        montant: amountFields.montant,
+        date: dateSchema.optional().describe('AAAA-MM-JJ (aujourd’hui par défaut)'),
+        libelle: z.string().min(1).max(300).optional(),
+        notes: z.string().max(2000).optional(),
+      },
+      annotations: RW,
+    },
+    handler(async ({ de, vers, montant, date, libelle, notes }) => {
+      const data = await load();
+      const from = findAccount(data.accounts, de);
+      const to = findAccount(data.accounts, vers);
+      const { accounts } = await call('POST', '/tresorerie/virements', {
+        fromAccountId: from.id,
+        toAccountId: to.id,
+        amount: montant,
+        date: date || new Date().toISOString().slice(0, 10),
+        label: libelle,
+        notes,
+      });
+      return { virement: `${montant} € : ${from.name} → ${to.name}`, soldes: accounts.map((a) => ({ compte: a.name, solde: a.balance })) };
+    })
+  );
+}
+
+module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView };

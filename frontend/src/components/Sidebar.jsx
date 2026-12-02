@@ -42,6 +42,7 @@ export const NAV_SECTIONS = [
         show: (r) => r.isBureau,
         badge: (r) => r.pending && { count: r.pending, text: `${r.pending} inscription(s) en attente` },
       },
+      { to: '/tresorerie', label: 'Trésorerie', icon: 'wallet', show: (r) => r.isBureau },
     ],
   },
   {
@@ -106,6 +107,12 @@ const ICONS = {
     <>
       <rect x="2" y="7" width="20" height="14" rx="2" />
       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-4a2 2 0 0 0 0 4h4v3a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5" />
+      <path d="M21 12v4" />
     </>
   ),
   shield: (

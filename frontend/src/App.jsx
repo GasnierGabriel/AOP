@@ -15,6 +15,7 @@ const Annuaire = lazy(() => import('./pages/Annuaire'));
 const MemberDetail = lazy(() => import('./pages/MemberDetail'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Gestion = lazy(() => import('./pages/Gestion'));
+const Tresorerie = lazy(() => import('./pages/Tresorerie'));
 const Connexion = lazy(() => import('./pages/Connexion'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const Sponsoring = lazy(() => import('./pages/Sponsoring'));
@@ -41,6 +42,7 @@ const PAGE_TITLES = [
   [/^\/taches/, 'Tâches'],
   [/^\/sponsoring\/historique/, 'Historique du sponsoring'],
   [/^\/sponsoring/, 'Sponsoring'],
+  [/^\/tresorerie/, 'Trésorerie'],
   [/^\/gestion/, 'Gestion'],
   [/^\/wiki/, 'Wiki'],
   [/^\/galerie/, 'Galerie'],
@@ -330,6 +332,14 @@ export default function App() {
               element={privateEl(
                 <BureauRoute session={session}>
                   <Gestion session={session} onSessionChange={refreshSession} />
+                </BureauRoute>
+              )}
+            />
+            <Route
+              path="/tresorerie"
+              element={privateEl(
+                <BureauRoute session={session}>
+                  <Tresorerie />
                 </BureauRoute>
               )}
             />

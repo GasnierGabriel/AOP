@@ -62,3 +62,26 @@ test('vue d’une tâche : dépendances et état « bloquée »', () => {
   assert.equal('depend_de' in taskView(TASKS[4], byId), false);
   assert.equal(taskView(TASKS[3], 0).bloquee, undefined); // appelé par Array.map (index) : pas d'erreur
 });
+
+test('trésorerie : compte par id ou nom, compte unique implicite, rattachements par nom', () => {
+  const { findAccount, linkIds } = require('../src/mcp/tools');
+  const accounts = [
+    { id: 1, name: 'Compte courant', archived: false },
+    { id: 2, name: 'Livret A', archived: false },
+    { id: 3, name: 'Ancien compte', archived: true },
+  ];
+  assert.equal(findAccount(accounts, 2).name, 'Livret A');
+  assert.equal(findAccount(accounts, 'livret').id, 2);
+  assert.equal(findAccount(accounts, '1').id, 1);
+  assert.throws(() => findAccount(accounts, undefined), /Précise le compte : Compte courant, Livret A/);
+  assert.equal(findAccount(accounts.slice(0, 1), undefined).id, 1);
+  assert.throws(() => findAccount([], undefined), /créer un compte/);
+  const data = {
+    categories: [{ id: 7, name: 'Pièces et matériel' }, { id: 8, name: 'Sponsoring' }],
+    poles: [{ id: 4, name: 'Mécanique' }],
+    sponsors: [{ id: 9, name: 'Safran' }],
+  };
+  assert.deepEqual(linkIds({ categorie: 'pieces', pole: 'méca', partenaire: null }, data), { categoryId: 7, poleId: 4, sponsorId: null });
+  assert.deepEqual(linkIds({}, data), {});
+  assert.throws(() => linkIds({ categorie: 'Voyage' }, data), /introuvable/);
+});
