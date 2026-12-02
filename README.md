@@ -123,6 +123,18 @@ un assistant IA. Montants en `NUMERIC(12,2)`, calculés en centimes. Tables `tre
 `tresorerie_operations`, `tresorerie_ajouter`, `tresorerie_modifier`, `tresorerie_virement` ; il ne peut ni supprimer
 une opération ni gérer les comptes et catégories.
 
+### Sauvegarde de la trésorerie et des notes de frais dans le Drive
+
+Chaque jour à 6 h (heure de Paris), Périclès écrit deux Google Sheets dans le Drive partagé **Bureau › Trésorerie ›
+S27** (`TREASURY_EXPORT_FOLDER_ID`) : « Trésorerie – export Périclès (à jour) » (résumé des comptes, opérations,
+saison par catégorie, journal) et « Notes de frais – export Périclès (à jour) » (résumé par statut, notes, historique),
+avec une copie datée par jour dans « Archives export Périclès » (90 jours). Les **justificatifs** des notes de frais y
+sont copiés une seule fois, un dossier par note dans « Justificatifs notes de frais ». **Aucun IBAN n'est exporté.**
+Bouton « Exporter maintenant » et liens sur la page Trésorerie ; journal `treasury_exports`. Le compte de service doit
+être « Gestionnaire de contenu » du dossier (« Contributeur » suffit pour écrire, mais les copies de plus de 90 jours ne
+partent alors pas à la corbeille). Variables : `TREASURY_EXPORT_FOLDER_ID`, `TREASURY_EXPORT_HOUR` (6),
+`TREASURY_EXPORT_ARCHIVE_DAYS` (90), `TREASURY_EXPORT=off` pour couper.
+
 ### Relance des tâches en retard (mail)
 
 Chaque matin à partir de 8 h (heure de Paris, `TASK_REMINDER_HOUR`), chaque responsable inscrit reçoit **un seul

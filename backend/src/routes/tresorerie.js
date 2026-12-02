@@ -16,6 +16,8 @@ const {
   seasonOf,
 } = require('../treasury');
 
+const treasuryExport = require('../treasuryExport');
+
 const router = express.Router();
 router.use(authenticateToken, requireBureau);
 
@@ -197,6 +199,33 @@ router.get(
         date: r.created_at,
       })),
     });
+  })
+);
+
+/* ---------- Export vers le Drive (Bureau › Trésorerie › S27) ---------- */
+
+// GET /api/tresorerie/export — réglages, dernier export, liens des fichiers
+router.get(
+  '/export',
+  wrap(async (req, res) => {
+    res.json(await treasuryExport.exportStatus());
+  })
+);
+
+// POST /api/tresorerie/export — export immédiat (en plus de l'export quotidien)
+let lastManualExport = 0;
+router.post(
+  '/export',
+  wrap(async (req, res) => {
+    const status = await treasuryExport.exportStatus();
+    if (!status.enabled) return res.status(503).json({ error: "L'export vers le Drive n'est pas configuré sur le serveur" });
+    if (status.running) return res.status(409).json({ error: 'Un export est déjà en cours' });
+    if (Date.now() - lastManualExport < 60 * 1000) return res.status(429).json({ error: 'Un export vient d’être lancé : réessaie dans une minute' });
+    lastManualExport = Date.now();
+    const result = await treasuryExport.runExport({ trigger: 'manual', userId: req.user.id });
+    const fresh = await treasuryExport.exportStatus();
+    if (result.status !== 'ok') return res.status(502).json({ error: `L'export a échoué : ${result.error}`, export: fresh });
+    res.json({ export: fresh });
   })
 );
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import BalanceChart from '../components/BalanceChart';
+import TreasuryExport from '../components/TreasuryExport';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { TreasuryAccountsDialog, TreasuryCategoriesDialog, TreasuryHistoryDialog, TreasuryTransferDialog } from '../components/TreasuryDialogs';
 import {
@@ -270,6 +271,8 @@ export default function Tresorerie() {
               </span>
             </div>
           </div>
+
+          <TreasuryExport />
 
           <div className="treasury-panels">
             <section className="card treasury-chart-card" aria-labelledby="treasury-chart-title">
