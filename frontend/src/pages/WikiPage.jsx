@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import Markdown from '../components/Markdown';
 import { useConfirm } from '../components/ConfirmProvider';
-import { formatDate, initials, readingMinutes, timeAgo } from '../utils';
+import { formatDate, readingMinutes, timeAgo } from '../utils';
 import { categoryColor } from '../wikiTheme';
+import Avatar from '../components/Avatar';
 
 const formatDateTime = (value) =>
   new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -130,9 +131,7 @@ export default function WikiPage() {
           <h1>{page.title}</h1>
           <p className="wiki-page-meta">
             {page.updatedBy && (
-              <span className="avatar wiki-avatar" aria-hidden="true">
-                {initials(page.updatedBy.fullName)}
-              </span>
+              <Avatar url={page.updatedBy.avatarUrl} name={page.updatedBy.fullName} className="avatar wiki-avatar" />
             )}
             <span>
               Modifiée <time dateTime={page.updatedAt} title={formatDateTime(page.updatedAt)}>{timeAgo(page.updatedAt)}</time>

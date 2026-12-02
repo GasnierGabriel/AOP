@@ -7,7 +7,7 @@ import RolesEditor from '../components/RolesEditor';
 import StatusBadge from '../components/StatusBadge';
 import Email from '../components/Email';
 import TagList from '../components/TagList';
-import { initials } from '../utils';
+import AvatarEditor from '../components/AvatarEditor';
 
 const ASK_ARECE_LABELS = {
   full: 'Complet',
@@ -89,7 +89,7 @@ export default function Profile() {
       )}
 
       <div className="card detail-header">
-        <div className="avatar avatar-lg">{initials(user.fullName)}</div>
+        <AvatarEditor url={user.avatarUrl} name={user.fullName} onChange={setUserField('avatarUrl')} />
         <div className="detail-identity">
           <h1>{user.fullName}</h1>
           <StatusBadge status={user.status} isBureau={user.isBureau} />

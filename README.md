@@ -16,15 +16,27 @@ docker-compose exec backend npm run migrate
 - Backend : http://localhost:3000 (santé : `/api/health`)
 - DB : localhost:5432
 
-Production : **https://erp.arece.eu** (`docker-compose.prod.yml`). Sur le serveur, le Caddy « edge »
+Production : **https://pericles.arece.eu** (`docker-compose.prod.yml`) ; l'ancienne adresse
+`erp.arece.eu` redirige (301) vers la nouvelle. Sur le serveur, le Caddy « edge »
 du site vitrine (dépôt arece-website) détient les ports 80/443, gère les certificats et HTTP/3, et relaie
-`erp.arece.eu` vers le service `web` de Périclès par le réseau Docker partagé `arece_public`
+`pericles.arece.eu` vers le service `web` de Périclès par le réseau Docker partagé `arece_public`
 (à créer une fois : `docker network create arece_public`). Périclès ne publie donc aucun port et
 tourne avec `SITE_ADDRESS=:80`.
 
 Sans la vitrine, ajouter `-f docker-compose.standalone.yml` : le service `web` publie alors lui-même
 80/443, et Caddy obtient le certificat Let's Encrypt dès que `SITE_ADDRESS` est un nom de domaine
 pointant vers le serveur ; `REDIRECT_FROM=http://<ip>` redirige l'ancienne adresse vers `PUBLIC_URL`.
+
+### Photo de profil
+
+Chaque membre peut ajouter, changer ou retirer sa photo depuis **Mon profil** (JPEG, PNG, WebP, GIF, AVIF ou HEIC,
+15 Mo au plus, 20 envois par quart d'heure). Elle est recadrée en carré 512 px (centrée sur la zone la plus
+intéressante), convertie en WebP **sans métadonnées** (ni GPS ni appareil) et stockée dans la base (table
+`user_avatars`, `users.avatar_id`, donc dans les sauvegardes). Elle remplace les initiales dans l'annuaire, la fiche
+membre, Gestion, le Kanban et les pages du wiki. Le bureau peut retirer une photo inappropriée depuis la fiche du
+membre. Adresse : `/api/avatars/<uuid>`, au nom aléatoire et changé à chaque nouvelle photo, donnée seulement par les
+API qui montrent déjà ce membre (une balise `<img>` n'envoie pas la session).
+API : `POST` / `DELETE /api/annuaire/profile/avatar`, `DELETE /api/annuaire/members/:id/avatar` (bureau).
 
 ### Premier membre du bureau
 
@@ -55,6 +67,16 @@ Activer le SSO Google :
    (une adresse IP est refusée ; `http://localhost` est accepté pour les tests).
 3. Renseigner `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans `.env`, puis redémarrer le backend.
    Le bouton Google reste masqué tant qu'ils sont vides.
+
+### Dépendances entre tâches et vue « Carte »
+
+Dans la fenêtre d'une tâche, **Dépend de** liste les tâches à terminer avant elle (recherche par titre, 20 au plus).
+Tant que l'une d'elles n'est pas faite, la carte du Kanban porte l'étiquette **Bloquée**. Le serveur refuse qu'une
+tâche dépende d'elle-même ou un lien qui créerait une boucle (le message cite la boucle) ; supprimer une tâche retire
+ses liens. Le bouton **Carte** (`/taches?vue=carte`) dessine les chaînes de tâches liées, de gauche (à faire d'abord)
+à droite : liens orange tant que le prérequis bloque la suite, gris une fois fait. Les filtres du Kanban s'appliquent :
+une chaîne apparaît si l'une de ses tâches est retenue, les autres tâches de la chaîne sont estompées.
+Table `task_dependencies` ; API : champ `dependsOn` (liste d'ids) en lecture et en écriture sur `/api/tasks`.
 
 ### Relance des tâches en retard (mail)
 
@@ -89,7 +111,7 @@ Configuration (`.env`) : `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MA
   Google Workspace → Gmail → Routage → *Service de relais SMTP* : expéditeurs « uniquement les adresses de
   mes domaines », authentification « uniquement les adresses IP spécifiées » (IP du serveur), TLS obligatoire.
   Puis `SMTP_HOST=smtp-relay.gmail.com`, `SMTP_PORT=587`, `SMTP_USER`/`SMTP_PASS` vides.
-- **Compte + mot de passe d'application** : `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=erp@arece.eu`,
+- **Compte + mot de passe d'application** : `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=pericles@arece.eu`,
   `SMTP_PASS=<mot de passe d'application>` (validation en deux étapes requise sur ce compte).
 
 Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.google.com ~all`), DKIM
@@ -105,10 +127,17 @@ Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.goog
   fait dans Périclès (`/autoriser-assistant`) par le membre connecté. Jetons d'accès 1 h, renouvellement 30 jours
   (rotation), tous stockés hachés. Pour les outils sans OAuth : **jetons personnels** (1 an) créés dans
   *Informations de connexion → Assistants IA*, où l'on peut aussi déconnecter un assistant.
+- **Changement d'adresse** (erp.arece.eu → pericles.arece.eu) : les assistants connectés avant le changement ont
+  mémorisé `https://erp.arece.eu/mcp` et les routes OAuth de cette adresse. Tant que `LEGACY_PUBLIC_URLS=https://erp.arece.eu`
+  est défini et que l'edge relaie (au lieu de rediriger) `/mcp`, `/authorize`, `/token`, `/register`, `/revoke` et
+  `/.well-known/oauth-*` de erp.arece.eu, ils continuent sans reconnexion : chaque requête reçoit les métadonnées OAuth
+  (émetteur, ressource) de l'hôte appelé (`backend/src/mcp/origins.js`). Les nouvelles connexions utilisent `PUBLIC_URL`.
+  Fin de transition : retirer la variable et le relais ; les membres remplacent alors l'adresse du connecteur par
+  `https://pericles.arece.eu/mcp` (les jetons personnels restent valables, seule l'adresse change).
 - **Droits** : l'assistant agit avec les droits du membre. Les jetons d'assistant ne sont acceptés que sur
   `/api/tasks`, `/api/wiki`, `/api/sponsoring`, `/api/auth/me` et, en lecture seule, `/api/gallery/albums|photos`. Seule suppression permise : une tâche
   (`DELETE /api/tasks/:id`, par son auteur ou le bureau) ; commentaires, wiki et sponsoring ne se suppriment que dans Périclès.
-- **Outils** : `erp_reference`, `taches_lister`, `tache_details`, `tache_creer`, `tache_modifier`, `tache_commenter`, `tache_supprimer` (id + titre exact, définitif),
+- **Outils** : `pericles_reference`, `taches_lister`, `tache_details`, `tache_creer`, `tache_modifier`, `tache_commenter`, `tache_supprimer` (id + titre exact, définitif),
   `wiki_chercher`, `wiki_lire`, `wiki_creer_page`, `wiki_modifier_page` (remplacements ciblés, ajout en fin ou
   contenu complet, protégé contre l'écrasement d'une modification concurrente ; refusé s'il ferait disparaître une image,
   sauf `retirer_images`), `wiki_historique`, pour les membres ayant accès à la galerie : `galerie_chercher` (albums par
@@ -117,6 +146,31 @@ Délivrabilité : publier les enregistrements DNS SPF (`v=spf1 include:_spf.goog
   et pour le bureau / tag Sponsoring : `partenaires_lister`, `partenaire_details`, `partenaire_creer`,
   `partenaire_modifier`, `partenaire_ajouter_contact`, `partenaire_ajouter_contrepartie`, `contrepartie_marquer`.
   Ils appellent l'API de Périclès : mêmes validations que l'interface.
+
+### Accueil
+
+Page d'arrivée après connexion (`/accueil`, aussi derrière le logo et en tête du menu) : un tableau de bord de l'asso.
+Chaque bloc n'apparaît que si le membre y a droit ailleurs dans Périclès ; l'API ne renvoie rien d'autre.
+
+- **Tous les membres validés** : mot d'accueil et date, **mes tâches** (en retard, du jour, sous 3 jours, en cours),
+  **l'asso en chiffres** (membres visibles dans l'annuaire par statut, tâches ouvertes / en retard / faites ce mois-ci,
+  pages du wiki), **prochaines échéances** de l'asso (tâches sous 14 jours), dernières pages du wiki modifiées
+  et dernières tâches terminées.
+- **Galerie** (bureau, actifs, alumni, honoraires L2) : nombre de photos et derniers albums avec leur couverture (liens signés).
+- **Sponsoring** (bureau ou tag « Sponsoring ») : montant signé, négociations, relances et contreparties en retard,
+  prochaines relances.
+- **Bureau** : inscriptions en attente de validation (lien vers Gestion).
+- **Prospect** : seulement le message « compte en attente de validation ».
+
+**Personnalisable** : bouton « Personnaliser l'accueil » → afficher / masquer chaque bloc et changer l'ordre (↑ ↓,
+au clavier comme au doigt), aperçu en direct, « Disposition par défaut ». Préférences dans `users.dashboard_prefs`
+(`{ order, hidden }`, suivent le compte sur tous les appareils) ; un membre ne peut jamais afficher un bloc auquel il
+n'a pas droit, et les nouveaux blocs apparaissent d'eux-mêmes à la suite.
+
+API : `GET /api/accueil` (avec `layout` : blocs autorisés dans l'ordre du membre), `PUT /api/accueil/preferences`
+(`{ order, hidden }` ou `{ reset: true }`). Calculs et filtrage des droits dans
+`backend/src/accueil.js`, testés par `backend/test/accueil.test.js`. Un bloc en panne (galerie, sponsoring, bureau)
+n'empêche pas l'affichage du reste (`errors` dans la réponse).
 
 ### Wiki
 
@@ -157,8 +211,28 @@ Un partenaire **signé doit avoir un rang** : Bronze, Argent, Or, Platine au dé
 en créer d'autres (bouton « Rangs », ou « + Nouveau rang… » dans la fiche), les renommer, changer
 leur couleur ou supprimer un rang non attribué.
 
+**Export Google Sheets quotidien** : chaque jour à `SPONSORING_EXPORT_HOUR` (6 h, heure de Paris), le backend
+réécrit le Google Sheets « Sponsoring – export Périclès (à jour) » du dossier `SPONSORING_EXPORT_FOLDER_ID`
+(Drive partagé Pôle Support › Sponsoring › S27 ; même lien chaque jour) : onglets Résumé, Partenaires, Contacts,
+Contreparties, valeurs écrites telles quelles (aucune formule). Une copie datée part dans le sous-dossier
+« Archives export Périclès » ; les copies de plus de `SPONSORING_EXPORT_ARCHIVE_DAYS` jours (90) vont à la corbeille.
+Jusqu'à 3 essais par jour en cas d'erreur Google ; journal dans la table `sponsoring_exports`. La page Sponsoring
+affiche le lien du fichier, le dernier export et un bouton « Exporter maintenant ».
+Mise en place : API Google Sheets activée sur le projet GCP, compte de service de Périclès (celui de la galerie,
+clé `GOOGLE_APPLICATION_CREDENTIALS`) ajouté au dossier comme **Gestionnaire de contenu**. Le fichier hérite des
+droits du dossier : toute personne qui voit le dossier voit les contacts et montants exportés.
+
+**Saisons précédentes** (`/sponsoring/historique`, bouton « Saisons précédentes ») : historique S23 → S26 en lecture
+seule, séparé du suivi en cours (tables `sponsor_history_seasons` et `sponsor_history`). Par saison : montant signé
+connu, partenaires par rang, fiches filtrables (statut, recherche) avec contacts, contreparties, notes, liens vers les
+pièces du Drive et un niveau de fiabilité (pièce signée, fichier de suivi, déduit) ; tableau « partenaires au fil des
+saisons ». Les données ont été reconstituées depuis le Drive (suivis S23, S24, S26, conventions, reçus fiscaux, reçus de
+don, partner boards) et s'importent depuis un JSON **non versionné** (coordonnées de contacts) :
+`node src/scripts/import-sponsor-history.js fichier.json` (idempotent : une fiche par partenaire et par saison).
+
 API : `GET /api/sponsoring/sponsors`, `POST /api/sponsoring/sponsors`,
-`PATCH` / `DELETE /api/sponsoring/sponsors/:id`, `GET /api/sponsoring/team` (responsables possibles).
+`PATCH` / `DELETE /api/sponsoring/sponsors/:id`, `GET /api/sponsoring/team` (responsables possibles),
+`GET` / `POST /api/sponsoring/export` (état de l'export / export immédiat), `GET /api/sponsoring/history` (saisons passées).
 
 ### Galerie photos
 
@@ -256,6 +330,7 @@ les sortants en `alumni` à chaque rentrée).
 | POST    | `/api/auth/signup`            | — (mail perso ; LinkedIn et promo facultatifs) |
 | POST    | `/api/auth/login`             | — (refusé pour @arece.eu / @edu.ece.fr) |
 | GET     | `/api/auth/me`                | ✔    |
+| GET     | `/api/accueil`                | ✔ (tableau de bord ; blocs selon les droits, prospect : message d'attente seul) |
 | PUT     | `/api/auth/email` `{ email, currentPassword }` | ✔ |
 | PUT     | `/api/auth/password` `{ currentPassword, newPassword }` | ✔ (déconnecte les autres sessions) |
 | POST    | `/api/auth/logout`            | ✔    |

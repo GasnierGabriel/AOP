@@ -1,4 +1,4 @@
-// Liens d'images signés (HMAC) : l'ERP s'authentifie par un en-tête Authorization, qu'une balise <img> n'envoie pas.
+// Liens d'images signés (HMAC) : Périclès s'authentifie par un en-tête Authorization, qu'une balise <img> n'envoie pas.
 // Chaque lien vaut pour une photo, une taille et un membre ; il expire au bout d'1 à 2 h. L'expiration est calée sur
 // des créneaux d'une heure : le lien reste identique pendant ce créneau, donc le cache du navigateur sert.
 const crypto = require('crypto');

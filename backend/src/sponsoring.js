@@ -1,4 +1,4 @@
-// Accès à l'ERP Sponsoring : membres du bureau, ou membres portant le tag « Sponsoring »
+// Accès au module Sponsoring : membres du bureau, ou membres portant le tag « Sponsoring »
 const { query } = require('./db');
 
 const SPONSORING_TAG = 'sponsoring';

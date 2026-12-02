@@ -1,8 +1,10 @@
-// ERP Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
+// Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
 const express = require('express');
 const { query, pool } = require('../db');
 const { authenticateToken } = require('../auth');
 const { SPONSORING_TAG, requireSponsoring } = require('../sponsoring');
+const sponsoringExport = require('../sponsoringExport');
+const sponsorHistory = require('../sponsorHistory');
 
 const router = express.Router();
 router.use(authenticateToken, requireSponsoring);
@@ -336,10 +338,39 @@ function parseId(value) {
 }
 
 // GET /api/sponsoring/sponsors — tous les partenaires (avec leurs contacts et contreparties)
-router.get('/sponsors', async (req, res) => {
+// Tous les partenaires, avec contacts et contreparties (liste de la page et export vers le Drive)
+async function loadAllSponsors() {
   const { rows } = await query(`${SELECT_SPONSORS} ORDER BY LOWER(s.name)`);
   const children = await childrenBySponsor(rows.map((r) => r.id));
-  res.json({ sponsors: rows.map((r) => formatSponsor(r, children.get(r.id))) });
+  return rows.map((r) => formatSponsor(r, children.get(r.id)));
+}
+
+router.get('/sponsors', async (req, res) => {
+  res.json({ sponsors: await loadAllSponsors() });
+});
+
+// GET /api/sponsoring/history — saisons passées (reconstituées depuis le Drive), en lecture seule
+router.get('/history', async (req, res) => {
+  res.json(await sponsorHistory.listHistory());
+});
+
+// GET /api/sponsoring/export — export quotidien vers Google Sheets : réglages, dernier export, lien du fichier
+router.get('/export', async (req, res) => {
+  res.json(await sponsoringExport.exportStatus());
+});
+
+// POST /api/sponsoring/export — export immédiat (en plus de l'export quotidien)
+router.post('/export', async (req, res) => {
+  const status = await sponsoringExport.exportStatus();
+  if (!status.enabled) return res.status(503).json({ error: "L'export vers le Drive n'est pas configuré sur le serveur" });
+  if (status.running) return res.status(409).json({ error: 'Un export est déjà en cours' });
+  if (status.last && Date.now() - new Date(status.last.startedAt).getTime() < 60 * 1000) {
+    return res.status(429).json({ error: 'Un export vient d’être lancé : réessaie dans une minute' });
+  }
+  const entry = await sponsoringExport.runExport({ loadSponsors: loadAllSponsors, trigger: 'manual', userId: req.user.id });
+  const after = await sponsoringExport.exportStatus();
+  if (entry.status !== 'ok') return res.status(502).json({ error: `Export échoué : ${entry.error}`, export: after });
+  res.json({ export: after });
 });
 
 // GET /api/sponsoring/team — membres pouvant être responsables
@@ -500,3 +531,4 @@ router.delete('/sponsors/:id', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.loadAllSponsors = loadAllSponsors;

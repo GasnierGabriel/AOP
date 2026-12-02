@@ -1,6 +1,6 @@
 // Serveur d'autorisation OAuth 2.1 du MCP (assistants IA : Claude, ChatGPT, Gemini…).
 // Les routes standard (/authorize, /token, /register, /revoke, /.well-known/…) viennent du SDK MCP ;
-// ce module fournit le stockage en base et l'étape « Autoriser » où le membre donne son accord dans l'ERP.
+// ce module fournit le stockage en base et l'étape « Autoriser » où le membre donne son accord dans Périclès.
 const crypto = require('crypto');
 const { query } = require('../db');
 const { hashToken, MCP_TOKEN_PREFIX, findMcpToken } = require('../auth');
@@ -9,10 +9,13 @@ const {
   InvalidGrantError,
   InvalidTokenError,
 } = require('@modelcontextprotocol/sdk/server/auth/errors.js');
+const { createOrigins } = require('./origins');
 
 const PUBLIC_URL = (process.env.PUBLIC_URL || 'http://localhost').replace(/\/+$/, '');
 const MCP_URL = `${PUBLIC_URL}/mcp`;
-const SCOPE = 'erp';
+// Anciennes adresses encore servies aux assistants déjà connectés (transition, voir origins.js)
+const ORIGINS = createOrigins(PUBLIC_URL, process.env.LEGACY_PUBLIC_URLS);
+const SCOPE = 'erp'; // nom historique, porté par les jetons existants : ne pas renommer
 
 const REQUEST_TTL_MIN = 10; // demande d'autorisation en attente
 const CODE_TTL_MIN = 5;
@@ -70,7 +73,9 @@ async function issueTokens(client, userId, scopes, resource) {
 const provider = {
   clientsStore,
 
-  // Étape 1 : la demande est mise de côté et le membre est envoyé sur la page « Autoriser » de l'ERP
+  // Étape 1 : la demande est mise de côté et le membre est envoyé sur la page « Autoriser » de Périclès
+  // (toujours à l'adresse principale : la demande est en base). L'émetteur vu par l'assistant (adresse
+  // appelée, ancienne ou principale) est mémorisé pour le paramètre iss du retour.
   async authorize(client, params, res) {
     const id = crypto.randomBytes(24).toString('base64url');
     await query("DELETE FROM oauth_requests WHERE expires_at < NOW() - INTERVAL '1 day'");
@@ -86,6 +91,7 @@ const provider = {
           codeChallenge: params.codeChallenge,
           scopes: params.scopes?.length ? params.scopes : [SCOPE],
           resource: params.resource ? params.resource.href : null,
+          issuer: ORIGINS.forRequest(res.req),
         },
       ]
     );
@@ -128,6 +134,9 @@ const provider = {
     return issueTokens(client, grant.user_id, grant.scopes, grant.resource);
   },
 
+  // La ressource du jeton (<adresse>/mcp, ancienne ou principale) n'est volontairement pas comparée à
+  // l'adresse appelée : ces jetons opaques n'ont de valeur que pour Périclès, et les jetons émis pour
+  // https://erp.arece.eu/mcp doivent rester valides après le changement d'adresse.
   async verifyAccessToken(token) {
     const found = await findMcpToken(token);
     if (!found) throw new InvalidTokenError('Jeton invalide, expiré ou révoqué');
@@ -149,7 +158,7 @@ const provider = {
   },
 };
 
-/* ---------- Étape « Autoriser » (appelée par la page de l'ERP, membre connecté) ---------- */
+/* ---------- Étape « Autoriser » (appelée par la page de Périclès, membre connecté) ---------- */
 
 async function getRequest(id) {
   const { rows } = await query(
@@ -186,7 +195,7 @@ async function approveRequest(id, userId) {
      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '${CODE_TTL_MIN} minutes')`,
     [hashToken(code), request.metadata.client_id, userId, p.codeChallenge, p.redirectUri, p.scopes, p.resource]
   );
-  return redirectWith(p.redirectUri, { code, state: p.state, iss: PUBLIC_URL });
+  return redirectWith(p.redirectUri, { code, state: p.state, iss: ORIGINS.issuerFor(p) });
 }
 
 async function denyRequest(id) {
@@ -197,7 +206,7 @@ async function denyRequest(id) {
     error: 'access_denied',
     error_description: "Accès refusé par le membre",
     state: request.params.state,
-    iss: PUBLIC_URL,
+    iss: ORIGINS.issuerFor(request.params),
   });
 }
 
@@ -221,5 +230,6 @@ module.exports = {
   createPersonalToken,
   PUBLIC_URL,
   MCP_URL,
+  ORIGINS,
   SCOPE,
 };

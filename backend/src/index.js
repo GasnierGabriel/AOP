@@ -8,12 +8,15 @@ const { runMigrations } = require('./migrations/init');
 const authRoutes = require('./routes/auth');
 const googleRoutes = require('./routes/google');
 const annuaireRoutes = require('./routes/annuaire');
+const avatarRoutes = require('./routes/avatars');
 const sponsoringRoutes = require('./routes/sponsoring');
 const wikiRoutes = require('./routes/wiki');
 const taskRoutes = require('./routes/tasks');
 const galleryRoutes = require('./routes/gallery');
+const accueilRoutes = require('./routes/accueil');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
+const { startSponsoringExportScheduler } = require('./sponsoringExport');
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -40,10 +43,12 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth/google', googleRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/annuaire', annuaireRoutes);
+app.use('/api/avatars', avatarRoutes);
 app.use('/api/sponsoring', sponsoringRoutes);
 app.use('/api/wiki', wikiRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/gallery', galleryRoutes);
+app.use('/api/accueil', accueilRoutes);
 app.use('/api/mcp', mcpApiRouter);
 
 app.use('/api', (req, res) => {
@@ -82,8 +87,9 @@ waitForDatabase()
   .then(runMigrations)
   .then(() => {
     console.log('✅ Schéma de base à jour');
-    app.listen(PORT, () => console.log(`🚀 API ARECE sur le port ${PORT}`));
+    app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
+    startSponsoringExportScheduler({ loadSponsors: sponsoringRoutes.loadAllSponsors });
   })
   .catch((err) => {
     console.error('❌ Démarrage impossible (PostgreSQL ou migration)', err);

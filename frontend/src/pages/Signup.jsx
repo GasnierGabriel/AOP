@@ -50,7 +50,7 @@ export default function Signup({ onAuth }) {
         password: form.password,
       });
       onAuth(data.token);
-      navigate('/annuaire');
+      navigate('/accueil');
     } catch (err) {
       setError(errorMessage(err, 'Inscription impossible'));
       setSubmitting(false);

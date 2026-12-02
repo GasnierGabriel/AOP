@@ -1,7 +1,7 @@
 // Outils MCP : chemins d'albums de la galerie, repérage des images du wiki (garde-fou de wiki_modifier_page)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { albumPaths, wikiImages } = require('../src/mcp/tools');
+const { albumPaths, wikiImages, findTask, dependsOnList, taskView } = require('../src/mcp/tools');
 
 test('chemin lisible des albums, sans le dossier racine du Drive', () => {
   const albums = [
@@ -21,10 +21,44 @@ test('chemin lisible des albums, sans le dossier racine du Drive', () => {
 test('images du wiki repérées dans le Markdown, liens externes ignorés', () => {
   const a = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const b = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-  const md = `Intro\n\n![Châssis 2026](/api/wiki/images/${a}?w=1600&h=900)\n\ntexte ![](https://erp.arece.eu/api/wiki/images/${b.toUpperCase()})\n\n![Logo](https://exemple.fr/logo.png)`;
+  const md = `Intro\n\n![Châssis 2026](/api/wiki/images/${a}?w=1600&h=900)\n\ntexte ![](https://pericles.arece.eu/api/wiki/images/${b.toUpperCase()})\n\n![Logo](https://exemple.fr/logo.png)`;
   const found = wikiImages(md);
   assert.deepEqual(found.map((i) => i.id), [a, b]);
   assert.equal(found[0].legende, 'Châssis 2026');
   assert.equal(found[0].markdown, `![Châssis 2026](/api/wiki/images/${a}?w=1600&h=900)`);
   assert.deepEqual(wikiImages(''), []);
+});
+
+const TASKS = [
+  { id: 1, title: 'Réserver la salle', status: 'done', priority: 'medium', assignees: [], dependsOn: [] },
+  { id: 2, title: 'Devis traiteur', status: 'doing', priority: 'medium', assignees: [], dependsOn: [] },
+  { id: 3, title: 'Envoyer les invitations', status: 'todo', priority: 'medium', assignees: [], dependsOn: [1] },
+  { id: 4, title: 'Budget du gala', status: 'todo', priority: 'medium', assignees: [], dependsOn: [1, 2] },
+  { id: 5, title: 'Budget du forum', status: 'todo', priority: 'medium', assignees: [], dependsOn: [] },
+];
+
+test('tâche désignée par id ou par titre (exact, partie unique), sinon erreur explicite', () => {
+  assert.equal(findTask(TASKS, 3).id, 3);
+  assert.equal(findTask(TASKS, '4').id, 4);
+  assert.equal(findTask(TASKS, 'reserver la SALLE').id, 1);
+  assert.equal(findTask(TASKS, 'traiteur').id, 2);
+  assert.throws(() => findTask(TASKS, 'budget'), /plusieurs tâches : 4 « Budget du gala », 5 « Budget du forum »/);
+  assert.throws(() => findTask(TASKS, 'piste'), /Aucune tâche/);
+  assert.throws(() => findTask(TASKS, 99), /introuvable/);
+});
+
+test('liste « dépend de » : remplacer, ajouter, retirer', () => {
+  assert.deepEqual(dependsOnList({ depend_de: ['traiteur', 1] }, TASKS, [5]), [2, 1]);
+  assert.deepEqual(dependsOnList({ depend_de: [] }, TASKS, [1, 2]), []);
+  assert.deepEqual(dependsOnList({ ajouter_depend_de: [2, 'salle'] }, TASKS, [1]), [1, 2]);
+  assert.deepEqual(dependsOnList({ retirer_depend_de: ['salle'] }, TASKS, [1, 2]), [2]);
+});
+
+test('vue d’une tâche : dépendances et état « bloquée »', () => {
+  const byId = new Map(TASKS.map((t) => [t.id, t]));
+  assert.equal(taskView(TASKS[2], byId).bloquee, undefined); // la salle est réservée
+  assert.deepEqual(taskView(TASKS[2], byId).depend_de, [1]);
+  assert.equal(taskView(TASKS[3], byId).bloquee, true); // le devis traiteur est en cours
+  assert.equal('depend_de' in taskView(TASKS[4], byId), false);
+  assert.equal(taskView(TASKS[3], 0).bloquee, undefined); // appelé par Array.map (index) : pas d'erreur
 });

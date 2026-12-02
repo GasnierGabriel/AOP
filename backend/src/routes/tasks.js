@@ -1,9 +1,11 @@
 // Kanban des tâches de l'asso : tous les membres validés voient, créent, modifient et déplacent les tâches.
 // Suppression d'une tâche : son auteur ou le bureau. Pôles : gérés par le bureau.
 const express = require('express');
+const { avatarUrl } = require('../avatars');
 const { query, pool } = require('../db');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const { notifyTaskAssignedLater } = require('../notifications/taskAssigned');
+const deps = require('../taskDependencies');
 
 const router = express.Router();
 router.use(authenticateToken, requireMember);
@@ -42,18 +44,18 @@ async function assigneesByTask(taskIds) {
   const map = new Map(taskIds.map((id) => [id, []]));
   if (taskIds.length === 0) return map;
   const { rows } = await query(
-    `SELECT a.task_id, a.user_id, a.name, u.full_name
+    `SELECT a.task_id, a.user_id, a.name, u.full_name, u.avatar_id
        FROM task_assignees a LEFT JOIN users u ON u.id = a.user_id
       WHERE a.task_id = ANY($1::int[]) ORDER BY a.position, a.id`,
     [taskIds]
   );
   for (const r of rows) {
-    map.get(r.task_id)?.push(r.user_id ? { userId: r.user_id, fullName: r.full_name } : { name: r.name });
+    map.get(r.task_id)?.push(r.user_id ? { userId: r.user_id, fullName: r.full_name, avatarUrl: avatarUrl(r.avatar_id) } : { name: r.name });
   }
   return map;
 }
 
-function formatTask(row, assignees, viewer) {
+function formatTask(row, assignees, viewer, dependsOn = []) {
   return {
     id: row.id,
     title: row.title,
@@ -65,6 +67,7 @@ function formatTask(row, assignees, viewer) {
     position: row.position,
     completedAt: row.completed_at,
     assignees,
+    dependsOn, // identifiants des tâches à faire avant celle-ci
     commentCount: row.comment_count,
     createdBy: row.created_by ? { id: row.created_by, fullName: row.created_by_name } : null,
     imported: Boolean(row.notion_id), // reprise de l'ancien Kanban Notion
@@ -77,8 +80,41 @@ function formatTask(row, assignees, viewer) {
 async function sendTask(res, id, viewer, status = 200) {
   const { rows } = await query(`${SELECT_TASKS} WHERE t.id = $1`, [id]);
   if (rows.length === 0) return res.status(404).json({ error: 'Tâche introuvable' });
-  const assignees = await assigneesByTask([id]);
-  res.status(status).json({ task: formatTask(rows[0], assignees.get(id), viewer) });
+  const [assignees, dependencies] = await Promise.all([assigneesByTask([id]), dependenciesByTask([id])]);
+  res.status(status).json({ task: formatTask(rows[0], assignees.get(id), viewer, dependencies.get(id)) });
+}
+
+async function dependenciesByTask(taskIds) {
+  const map = new Map(taskIds.map((id) => [id, []]));
+  if (taskIds.length === 0) return map;
+  const { rows } = await query(
+    'SELECT task_id, depends_on_id FROM task_dependencies WHERE task_id = ANY($1::int[]) ORDER BY created_at, depends_on_id',
+    [taskIds]
+  );
+  for (const r of rows) map.get(r.task_id)?.push(r.depends_on_id);
+  return map;
+}
+
+// Remplace les dépendances d'une tâche (dans la transaction) : tâches existantes, pas elle-même, aucune boucle
+async function saveDependencies(client, taskId, dependsOn, userId) {
+  // Une seule vérification de boucle à la fois (deux modifications simultanées pourraient sinon en créer une)
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('task_dependencies'))");
+  if (dependsOn.includes(taskId)) throw new deps.DependencyError('Une tâche ne peut pas dépendre d’elle-même');
+  if (dependsOn.length) {
+    const { rows } = await client.query('SELECT id FROM tasks WHERE id = ANY($1::int[])', [dependsOn]);
+    if (rows.length !== dependsOn.length) throw new deps.DependencyError('Une des tâches choisies n’existe plus');
+  }
+  const { rows: edges } = await client.query('SELECT task_id AS "taskId", depends_on_id AS "dependsOnId" FROM task_dependencies');
+  const cycle = deps.findCycle(edges, taskId, dependsOn);
+  if (cycle) {
+    const { rows } = await client.query('SELECT id, title FROM tasks WHERE id = ANY($1::int[])', [cycle]);
+    const title = (id) => `« ${rows.find((r) => r.id === id)?.title || id} »`;
+    throw new deps.DependencyError(`Boucle de dépendances : ${cycle.map(title).join(' → ')}. Une tâche ne peut pas attendre une tâche qui l’attend.`);
+  }
+  await client.query('DELETE FROM task_dependencies WHERE task_id = $1', [taskId]);
+  for (const id of dependsOn) {
+    await client.query('INSERT INTO task_dependencies (task_id, depends_on_id, created_by) VALUES ($1, $2, $3)', [taskId, id, userId]);
+  }
 }
 
 // Membres pouvant être responsables d'une tâche : tous les membres validés
@@ -157,7 +193,14 @@ async function parseTask(body = {}, { partial = false } = {}) {
     }
   }
 
-  return { values, assignees };
+  let dependsOn;
+  if (body.dependsOn !== undefined) {
+    const parsed = deps.parseDependsOn(body.dependsOn);
+    if (parsed.error) return fail(parsed.error);
+    dependsOn = parsed.ids;
+  }
+
+  return { values, assignees, dependsOn };
 }
 
 // Remplace les responsables ; renvoie les membres nouvellement ajoutés (pour le mail d'assignation)
@@ -175,6 +218,12 @@ async function saveAssignees(client, taskId, assignees) {
   }
   return assignees.map((a) => a.userId).filter((id) => id && !previous.has(id));
 }
+
+// Erreur de dépendance (boucle, tâche disparue) : renvoyée telle quelle pour un 400, les autres remontent
+const dependencyError = (err) => {
+  if (err instanceof deps.DependencyError) return err;
+  throw err;
+};
 
 async function inTransaction(fn) {
   const client = await pool.connect();
@@ -203,9 +252,10 @@ router.get('/', async (req, res) => {
     ),
     assignableMembers(),
   ]);
-  const assignees = await assigneesByTask(rows.map((r) => r.id));
+  const ids = rows.map((r) => r.id);
+  const [assignees, dependencies] = await Promise.all([assigneesByTask(ids), dependenciesByTask(ids)]);
   res.json({
-    tasks: rows.map((r) => formatTask(r, assignees.get(r.id), req.user)),
+    tasks: rows.map((r) => formatTask(r, assignees.get(r.id), req.user, dependencies.get(r.id))),
     poles: poles.rows.map((r) => ({ ...formatPole(r), taskCount: r.task_count })),
     members,
     canManagePoles: req.user.is_bureau,
@@ -214,7 +264,7 @@ router.get('/', async (req, res) => {
 
 // POST /api/tasks — nouvelle tâche, en haut de sa colonne
 router.post('/', async (req, res) => {
-  const { values, assignees, error } = await parseTask(req.body);
+  const { values, assignees, dependsOn, error } = await parseTask(req.body);
   if (error) return res.status(400).json({ error });
   if (values.position === undefined) {
     const { rows } = await query('SELECT COALESCE(MIN(position), 0) - 1 AS top FROM tasks WHERE status = $1', [values.status]);
@@ -231,8 +281,10 @@ router.post('/', async (req, res) => {
       columns.map((c) => values[c])
     );
     if (assignees) added = await saveAssignees(client, rows[0].id, assignees);
+    if (dependsOn) await saveDependencies(client, rows[0].id, dependsOn, req.user.id);
     return rows[0].id;
-  });
+  }).catch(dependencyError);
+  if (id instanceof deps.DependencyError) return res.status(400).json({ error: id.message });
   await sendTask(res, id, req.user, 201);
   notifyTaskAssignedLater(id, added, req.user);
 });
@@ -241,10 +293,10 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
-  const { values, assignees, error } = await parseTask(req.body, { partial: true });
+  const { values, assignees, dependsOn, error } = await parseTask(req.body, { partial: true });
   if (error) return res.status(400).json({ error });
   const columns = Object.keys(values); // colonnes issues de la liste blanche de parseTask
-  if (columns.length === 0 && !assignees) return res.status(400).json({ error: 'Rien à modifier' });
+  if (columns.length === 0 && !assignees && !dependsOn) return res.status(400).json({ error: 'Rien à modifier' });
 
   let added = [];
   const found = await inTransaction(async (client) => {
@@ -262,8 +314,10 @@ router.patch('/:id', async (req, res) => {
       [...params, req.user.id]
     );
     if (rowCount > 0 && assignees) added = await saveAssignees(client, id, assignees);
+    if (rowCount > 0 && dependsOn) await saveDependencies(client, id, dependsOn, req.user.id);
     return rowCount > 0;
-  });
+  }).catch(dependencyError);
+  if (found instanceof deps.DependencyError) return res.status(400).json({ error: found.message });
   if (!found) return res.status(404).json({ error: 'Tâche introuvable' });
   await sendTask(res, id, req.user);
   notifyTaskAssignedLater(id, added, req.user);

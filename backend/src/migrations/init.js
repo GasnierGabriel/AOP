@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS oauth_clients (
   metadata   JSONB NOT NULL,          -- informations du client telles qu'enregistrées (nom, redirect_uris…)
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
--- Demandes d'autorisation en attente de l'accord du membre (page « Autoriser » de l'ERP)
+-- Demandes d'autorisation en attente de l'accord du membre (page « Autoriser » de Périclès)
 CREATE TABLE IF NOT EXISTS oauth_requests (
   id         VARCHAR(64) PRIMARY KEY,
   client_id  VARCHAR(100) NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS user_tags (
 );
 CREATE INDEX IF NOT EXISTS user_tags_tag_id_idx ON user_tags (tag_id);
 
--- ERP Sponsoring : suivi des partenaires (accès : bureau ou tag « Sponsoring »)
+-- Sponsoring : suivi des partenaires (accès : bureau ou tag « Sponsoring »)
 DO $$ BEGIN
   CREATE TYPE sponsor_status AS ENUM ('to_contact', 'contacted', 'negotiation', 'signed', 'declined');
 EXCEPTION WHEN duplicate_object THEN NULL;
@@ -358,7 +358,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_status_idx ON tasks (status, position);
 
--- Responsables : un membre de l'ERP, ou un nom saisi à la main (personne sans compte)
+-- Responsables : un membre de Périclès, ou un nom saisi à la main (personne sans compte)
 CREATE TABLE IF NOT EXISTS task_assignees (
   id       SERIAL PRIMARY KEY,
   task_id  INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -464,6 +464,77 @@ CREATE TABLE IF NOT EXISTS gallery_sync_state (
   updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 INSERT INTO gallery_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- Export quotidien du sponsoring vers Google Sheets : un enregistrement par export (automatique ou demandé)
+CREATE TABLE IF NOT EXISTS sponsoring_exports (
+  id            SERIAL PRIMARY KEY,
+  trigger       VARCHAR(10) NOT NULL DEFAULT 'auto' CHECK (trigger IN ('auto', 'manual')),
+  requested_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  export_date   DATE NOT NULL,                       -- jour de l'export (heure de Paris)
+  started_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at   TIMESTAMPTZ,
+  status        VARCHAR(10) NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'error')),
+  sponsor_count INTEGER,
+  file_id       VARCHAR(200),
+  archive_name  VARCHAR(200),
+  error         TEXT
+);
+CREATE INDEX IF NOT EXISTS sponsoring_exports_recent_idx ON sponsoring_exports (started_at DESC);
+
+-- Historique du sponsoring des saisons passées (S23…), reconstitué depuis le Drive, séparé du suivi en cours
+CREATE TABLE IF NOT EXISTS sponsor_history_seasons (
+  code       VARCHAR(10) PRIMARY KEY,            -- « S24 »
+  label      VARCHAR(80) NOT NULL,               -- « Saison 24 »
+  period     VARCHAR(20) NOT NULL,               -- « 2023-2024 »
+  sources    JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ title, url }] fichiers du Drive
+  notes      TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS sponsor_history (
+  id                SERIAL PRIMARY KEY,
+  season            VARCHAR(10) NOT NULL REFERENCES sponsor_history_seasons(code) ON DELETE CASCADE,
+  name              VARCHAR(200) NOT NULL,
+  status            VARCHAR(20) NOT NULL CHECK (status IN ('to_contact', 'contacted', 'negotiation', 'signed', 'declined')),
+  tier              VARCHAR(40),
+  contribution_type VARCHAR(20) CHECK (contribution_type IS NULL OR contribution_type IN ('money', 'material', 'service', 'mixed')),
+  amount            NUMERIC(10, 2) CHECK (amount IS NULL OR amount >= 0),
+  amount_details    TEXT,
+  contacts          JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ name, role, email, phone }]
+  counterparts      JSONB NOT NULL DEFAULT '[]'::jsonb, -- [« Logo sur la voiture », …]
+  owner             VARCHAR(200),                        -- membre qui suivait le partenaire
+  origin            VARCHAR(200),                        -- comment le contact a été trouvé
+  first_contact     DATE,
+  notes             TEXT,
+  confidence        VARCHAR(10) NOT NULL DEFAULT 'suivi' CHECK (confidence IN ('document', 'suivi', 'deduit')),
+  sources           JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sponsor_history_season_name_idx ON sponsor_history (season, LOWER(name));
+
+-- Accueil personnalisable : ordre et blocs masqués du tableau de bord ({ order: [...], hidden: [...] }, NULL = par défaut)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS dashboard_prefs JSONB;
+
+-- Photos de profil (WebP carré 512 px, sans métadonnées) ; users.avatar_id = photo actuelle
+CREATE TABLE IF NOT EXISTS user_avatars (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  data       BYTEA NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS user_avatars_user_idx ON user_avatars (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id UUID REFERENCES user_avatars(id) ON DELETE SET NULL;
+
+-- Dépendances entre tâches : task_id dépend de depends_on_id (à faire avant) ; boucles refusées par l'API
+CREATE TABLE IF NOT EXISTS task_dependencies (
+  task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  depends_on_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (task_id, depends_on_id),
+  CHECK (task_id <> depends_on_id)
+);
+CREATE INDEX IF NOT EXISTS task_dependencies_depends_on_idx ON task_dependencies (depends_on_id);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

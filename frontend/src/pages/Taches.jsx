@@ -4,13 +4,16 @@ import api, { errorMessage } from '../api';
 import ColorLabelsDialog from '../components/ColorLabelsDialog';
 import TagPill from '../components/TagPill';
 import TaskDialog from '../components/TaskDialog';
+import TaskMap from '../components/TaskMap';
+import { blockingTasks } from '../taskGraph';
 import { PRIORITIES, PRIORITY_LABEL, TASK_STATUSES, assigneeName, dueState, isAssignedTo } from '../taskConfig';
-import { formatDate, initials } from '../utils';
+import { formatDate } from '../utils';
+import Avatar from '../components/Avatar';
 
 const DONE_PREVIEW = 20; // tâches faites affichées avant « Afficher les autres »
 const byPosition = (a, b) => a.position - b.position || a.id - b.id;
 
-function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging }) {
+function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging, blockers = [] }) {
   const due = dueState(task);
   return (
     <li
@@ -25,6 +28,13 @@ function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging }) {
         <span className="task-card-meta">
           {task.pole && <TagPill tag={task.pole} />}
           {task.priority !== 'medium' && <span className={`task-priority priority-${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span>}
+          {blockers.length > 0 && (
+            <span className="task-blocked" title={`Bloquée par : ${blockers.map((b) => b.title).join(', ')}`}>
+              <span aria-hidden="true">⛓ </span>
+              {blockers.length > 1 ? `Bloquée (${blockers.length})` : 'Bloquée'}
+              <span className="sr-only"> par : {blockers.map((b) => b.title).join(', ')}</span>
+            </span>
+          )}
           {task.dueDate && (
             <span className={`task-due ${due ? `task-due-${due}` : ''}`} title="Échéance">
               {due === 'overdue' && <span aria-hidden="true">⚠ </span>}
@@ -42,14 +52,13 @@ function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging }) {
         {task.assignees.length > 0 && (
           <span className="task-assignees">
             {task.assignees.map((a) => (
-              <span
+              <Avatar
                 key={a.userId ? `u${a.userId}` : `n${a.name}`}
+                url={a.avatarUrl}
+                name={assigneeName(a)}
                 className={`task-avatar ${a.userId ? '' : 'is-external'}`}
                 title={assigneeName(a) + (a.userId ? '' : ' (sans compte)')}
-                aria-hidden="true"
-              >
-                {initials(assigneeName(a))}
-              </span>
+              />
             ))}
             <span className="task-assignee-names">{task.assignees.map(assigneeName).join(', ')}</span>
           </span>
@@ -81,6 +90,7 @@ export default function Taches({ session, onSessionChange }) {
   const ownerFilter = params.get('resp') || '';
   const priorityFilter = params.get('prio') || '';
   const lateOnly = params.get('retard') === '1';
+  const view = params.get('vue') === 'carte' ? 'carte' : 'kanban';
   const updateParams = (changes) => {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(changes)) {
@@ -117,6 +127,7 @@ export default function Taches({ session, onSessionChange }) {
   }, [linkedTaskId, loading]);
 
   const myId = session?.user.id;
+  const tasksById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
   // Responsables sans compte, proposés dans le filtre
   const externalNames = useMemo(
@@ -152,6 +163,7 @@ export default function Taches({ session, onSessionChange }) {
     () => Object.fromEntries(TASK_STATUSES.map((s) => [s.key, visible.filter((t) => t.status === s.key).sort(byPosition)])),
     [visible]
   );
+  const visibleIds = useMemo(() => new Set(visible.map((t) => t.id)), [visible]);
   const hasFilters = Boolean(search || poleFilter || ownerFilter || priorityFilter || lateOnly);
 
   const replaceTask = (task) => setTasks((list) => list.map((t) => (t.id === task.id ? task : t)));
@@ -170,7 +182,10 @@ export default function Taches({ session, onSessionChange }) {
 
   const deleteTask = async () => {
     await api.delete(`/tasks/${dialog.id}`);
-    setTasks((list) => list.filter((t) => t.id !== dialog.id));
+    // Les tâches qui dépendaient de celle-ci n'en dépendent plus (supprimé aussi côté serveur)
+    setTasks((list) =>
+      list.filter((t) => t.id !== dialog.id).map((t) => (t.dependsOn?.includes(dialog.id) ? { ...t, dependsOn: t.dependsOn.filter((x) => x !== dialog.id) } : t))
+    );
     setDialog(null);
     onSessionChange?.();
   };
@@ -244,9 +259,19 @@ export default function Taches({ session, onSessionChange }) {
       <div className="page-header">
         <div>
           <h1>Tâches</h1>
-          <p className="muted">Kanban de l'asso · glisse les cartes d'une colonne à l'autre</p>
+          <p className="muted">
+            {view === 'carte' ? 'Carte des dépendances · ce qui doit être fait avant quoi' : "Kanban de l'asso · glisse les cartes d'une colonne à l'autre"}
+          </p>
         </div>
         <div className="wiki-header-actions">
+          <div className="view-switch" role="group" aria-label="Affichage">
+            <button type="button" className={view === 'kanban' ? 'is-active' : ''} aria-pressed={view === 'kanban'} onClick={() => updateParams({ vue: null })}>
+              Kanban
+            </button>
+            <button type="button" className={view === 'carte' ? 'is-active' : ''} aria-pressed={view === 'carte'} onClick={() => updateParams({ vue: 'carte' })}>
+              Carte
+            </button>
+          </div>
           {canManagePoles && (
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setPolesOpen(true)}>
               Pôles
@@ -353,7 +378,9 @@ export default function Taches({ session, onSessionChange }) {
 
       {boardError && <div role="alert" className="alert alert-error">{boardError}</div>}
 
-      <div className="kanban">
+      {view === 'carte' && <TaskMap tasks={tasks} visibleIds={visibleIds} onOpen={setDialog} />}
+
+      <div className="kanban" hidden={view === 'carte'}>
         {TASK_STATUSES.map((s) => {
           const list = columns[s.key];
           const collapsed = s.key === 'done' && !showAllDone && list.length > DONE_PREVIEW;
@@ -384,6 +411,7 @@ export default function Taches({ session, onSessionChange }) {
                   <FragmentWithDrop key={t.id} show={dropTarget?.status === s.key && dropTarget.beforeId === t.id}>
                     <TaskCard
                       task={t}
+                      blockers={blockingTasks(t, tasksById)}
                       onOpen={setDialog}
                       onDragStart={handleDragStart}
                       onDragEnd={handleDragEnd}
@@ -411,6 +439,7 @@ export default function Taches({ session, onSessionChange }) {
           defaultAssignee={defaultAssignee ? { userId: defaultAssignee.id, fullName: defaultAssignee.fullName } : null}
           poles={poles}
           members={members}
+          tasks={tasks}
           onSave={saveTask}
           onDelete={deleteTask}
           onCommentCount={(id, count) => setTasks((list) => list.map((t) => (t.id === id ? { ...t, commentCount: count } : t)))}

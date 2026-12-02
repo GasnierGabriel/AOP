@@ -6,7 +6,8 @@ import { useConfirm } from '../components/ConfirmProvider';
 import PromoSelect from '../components/PromoSelect';
 import StatusBadge from '../components/StatusBadge';
 import Email from '../components/Email';
-import { formatDate, initials } from '../utils';
+import { formatDate } from '../utils';
+import Avatar from '../components/Avatar';
 
 const STATUS_OPTIONS = [
   ['prospect', 'Prospect'],
@@ -140,7 +141,7 @@ export default function Gestion({ session, onSessionChange }) {
           <ul className="pending-list">
             {prospects.map((m) => (
               <li key={m.id} className="pending-item">
-                <div className="avatar">{initials(m.fullName)}</div>
+                <Avatar url={m.avatarUrl} name={m.fullName} />
                 <div className="pending-identity">
                   <Link to={`/member/${m.id}`} className="pending-name">
                     {m.fullName}
@@ -225,7 +226,7 @@ export default function Gestion({ session, onSessionChange }) {
         {visible.map((m) => (
           <div key={m.id} className={`access-row ${saving[m.id] ? 'is-saving' : ''}`} role="row">
             <div className="access-member" role="cell">
-              <div className="avatar">{initials(m.fullName)}</div>
+              <Avatar url={m.avatarUrl} name={m.fullName} />
               <div className="access-identity">
                 <Link to={`/member/${m.id}`}>{m.fullName}</Link>
                 {m.id === session?.user.id && <span className="chip chip-you">Toi</span>}

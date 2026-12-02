@@ -1,4 +1,4 @@
-// Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de l'ERP avec le jeton du membre :
+// Outils MCP exposés aux assistants IA. Chaque outil appelle l'API de Périclès avec le jeton du membre :
 // mêmes droits, mêmes validations que dans l'interface. Seule suppression possible : une tâche (tache_supprimer).
 // Galerie en lecture seule, avec miniatures renvoyées comme images MCP pour que l'assistant les voie.
 const { z } = require('zod');
@@ -71,7 +71,7 @@ function findByName(list, name, label) {
   );
 }
 
-// Membre de l'ERP reconnu par son nom (ou « moi ») ; sinon personne sans compte
+// Membre de Périclès reconnu par son nom (ou « moi ») ; sinon personne sans compte
 function resolvePeople(names, members, me) {
   const notes = [];
   const people = names.map((raw) => {
@@ -89,16 +89,59 @@ function resolvePeople(names, members, me) {
   return { people, notes };
 }
 
-const taskView = (t) => ({
-  id: t.id,
-  titre: t.title,
-  statut: TASK_STATUS[t.status],
-  priorite: PRIORITY[t.priority],
-  pole: t.pole?.name || null,
-  echeance: t.dueDate,
-  responsables: t.assignees.map((a) => a.fullName || `${a.name} (sans compte)`),
-  commentaires: t.commentCount,
-});
+// Tâches pas encore faites dont t dépend (aucune si t est faite) ; byId : Map(id → tâche)
+const blockersOf = (t, byId) =>
+  t.status === 'done' ? [] : (t.dependsOn || []).map((id) => byId.get(id)).filter((d) => d && d.status !== 'done');
+
+const taskBrief = (t) => ({ id: t.id, titre: t.title, statut: TASK_STATUS[t.status] });
+
+// byId (facultatif) : pour indiquer si la tâche est bloquée
+const taskView = (t, byId) => {
+  const view = {
+    id: t.id,
+    titre: t.title,
+    statut: TASK_STATUS[t.status],
+    priorite: PRIORITY[t.priority],
+    pole: t.pole?.name || null,
+    echeance: t.dueDate,
+    responsables: t.assignees.map((a) => a.fullName || `${a.name} (sans compte)`),
+    commentaires: t.commentCount,
+  };
+  if ((t.dependsOn || []).length) view.depend_de = t.dependsOn;
+  if (byId instanceof Map && blockersOf(t, byId).length) view.bloquee = true;
+  return view;
+};
+
+// Tâche désignée par son id ou par son titre (exact, sinon partie unique du titre)
+function findTask(tasks, ref) {
+  const asId = typeof ref === 'number' ? ref : /^\s*\d+\s*$/.test(String(ref)) ? Number(ref) : null;
+  if (asId !== null) {
+    const t = tasks.find((x) => x.id === asId);
+    if (t) return t;
+    if (typeof ref === 'number') throw new ToolError(`Tâche ${ref} introuvable`);
+  }
+  const n = norm(ref);
+  const exact = tasks.filter((t) => norm(t.title) === n);
+  const matches = exact.length ? exact : tasks.filter((t) => norm(t.title).includes(n));
+  if (matches.length === 1) return matches[0];
+  if (matches.length === 0) throw new ToolError(`Aucune tâche ne correspond à « ${ref} »`);
+  throw new ToolError(
+    `« ${ref} » correspond à plusieurs tâches : ${matches
+      .slice(0, 8)
+      .map((t) => `${t.id} « ${t.title} »`)
+      .join(', ')}${matches.length > 8 ? '…' : ''}. Précise l’id.`
+  );
+}
+
+// Nouvelle liste « dépend de » d'une tâche : depend_de remplace la liste, ajouter_ / retirer_ la modifient
+function dependsOnList(args, tasks, current = []) {
+  const ids = (refs) => (refs || []).map((ref) => findTask(tasks, ref).id);
+  let list = args.depend_de !== undefined ? ids(args.depend_de) : [...current];
+  for (const id of ids(args.ajouter_depend_de)) if (!list.includes(id)) list.push(id);
+  const removed = new Set(ids(args.retirer_depend_de));
+  list = [...new Set(list)].filter((id) => !removed.has(id));
+  return list;
+}
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -163,6 +206,8 @@ function buildServer({ token, me }) {
       instructions:
         "Périclès, l'outil interne de l'association ARECE (Formula Student, ECE Paris). Tu agis au nom du membre connecté, avec ses droits. " +
         'Tâches : Kanban de l’asso (À faire / En cours / Fait), avec pôle, priorité, échéance, responsables et commentaires. ' +
+        'Une tâche peut dépendre d’autres tâches (à terminer avant elle) : elle est « bloquée » tant que l’une d’elles n’est pas faite, ' +
+          'et Périclès refuse les boucles (A attend B qui attend A). La vue « Carte » de Périclès dessine ces chaînes. ' +
           'Wiki : documentation de l’asso, pages Markdown (diagrammes Mermaid acceptés dans des blocs ```mermaid) rangées par catégorie, avec historique des versions ; lis une page avant de la modifier et préfère des remplacements ciblés. ' +
         'Mise en forme du wiki : encadrés colorés en citation dont la première ligne est > [!INFO], > [!ASTUCE], > [!IMPORTANT], > [!ATTENTION] ou > [!DANGER] (titre facultatif après le type), ' +
         'pour mettre en avant une info, une astuce ou un risque ; une image seule dans son paragraphe s’affiche en figure avec sa légende. ' +
@@ -176,8 +221,8 @@ function buildServer({ token, me }) {
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
-        "Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (https://erp.arece.eu). " +
-        'Appelle erp_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
+        `Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (${PUBLIC_URL}). ` +
+        'Appelle pericles_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
   );
@@ -187,7 +232,7 @@ function buildServer({ token, me }) {
   const loadTasks = () => call('GET', '/tasks');
 
   server.registerTool(
-    'erp_reference',
+    'pericles_reference',
     {
       title: 'Référentiel de Périclès',
       description: 'Membre connecté, pôles, membres pouvant être responsables, et valeurs possibles (statuts, priorités, rangs de sponsoring).',
@@ -225,19 +270,26 @@ function buildServer({ token, me }) {
     'taches_lister',
     {
       title: 'Lister les tâches',
-      description: 'Liste les tâches du Kanban, avec filtres facultatifs. Les tâches faites sont exclues sauf si statut = done.',
+      description:
+        'Liste les tâches du Kanban, avec filtres facultatifs. Les tâches faites sont exclues sauf si statut = done. ' +
+        'Chaque tâche indique depend_de (ids des tâches à terminer avant) et bloquee quand l’une d’elles n’est pas faite.',
       inputSchema: {
         statut: z.enum(['todo', 'doing', 'done']).optional().describe('todo = À faire, doing = En cours, done = Fait'),
         pole: z.string().optional().describe('Nom du pôle'),
         responsable: z.string().optional().describe('« moi » ou nom d’un responsable'),
         en_retard: z.boolean().optional().describe('Seulement les tâches non faites dont l’échéance est passée ou aujourd’hui'),
         recherche: z.string().optional().describe('Texte cherché dans le titre et le contexte'),
+        bloquee: z
+          .boolean()
+          .optional()
+          .describe('true : seulement les tâches bloquées par une tâche pas encore faite ; false : seulement celles qui peuvent avancer'),
         limite: z.number().int().min(1).max(200).optional().describe('Nombre maximum de tâches (50 par défaut)'),
       },
       annotations: RO,
     },
-    handler(async ({ statut, pole, responsable, en_retard, recherche, limite = 50 }) => {
+    handler(async ({ statut, pole, responsable, en_retard, recherche, bloquee, limite = 50 }) => {
       const { tasks, poles, members } = await loadTasks();
+      const byId = new Map(tasks.map((t) => [t.id, t]));
       let list = tasks.filter((t) => (statut ? t.status === statut : t.status !== 'done'));
       if (pole) {
         const p = findByName(poles, pole, 'Pôle');
@@ -253,8 +305,9 @@ function buildServer({ token, me }) {
         const q = norm(recherche);
         list = list.filter((t) => norm(`${t.title} ${t.context}`).includes(q));
       }
+      if (bloquee !== undefined) list = list.filter((t) => blockersOf(t, byId).length > 0 === bloquee);
       list.sort((a, b) => (a.status === b.status ? a.position - b.position : a.status.localeCompare(b.status)));
-      return { total: list.length, taches: list.slice(0, limite).map(taskView) };
+      return { total: list.length, taches: list.slice(0, limite).map((t) => taskView(t, byId)) };
     })
   );
 
@@ -262,7 +315,7 @@ function buildServer({ token, me }) {
     'tache_details',
     {
       title: 'Détails d’une tâche',
-      description: 'Contexte complet et commentaires d’une tâche.',
+      description: 'Contexte complet, dépendances (ce qu’elle attend, ce qu’elle débloque) et commentaires d’une tâche.',
       inputSchema: { id: z.number().int().positive() },
       annotations: RO,
     },
@@ -271,8 +324,13 @@ function buildServer({ token, me }) {
       const t = tasks.find((x) => x.id === id);
       if (!t) throw new ToolError(`Tâche ${id} introuvable`);
       const { comments } = await call('GET', `/tasks/${id}/comments`);
+      const byId = new Map(tasks.map((x) => [x.id, x]));
+      const { depend_de: _ids, ...view } = taskView(t, byId);
       return {
-        ...taskView(t),
+        ...view,
+        depend_de: (t.dependsOn || []).map((d) => byId.get(d)).filter(Boolean).map(taskBrief),
+        bloquee_par: blockersOf(t, byId).map(taskBrief),
+        debloque: tasks.filter((x) => (x.dependsOn || []).includes(id)).map(taskBrief),
         contexte: t.context,
         cree_par: t.createdBy?.fullName || null,
         importee_de_notion: t.imported,
@@ -282,15 +340,21 @@ function buildServer({ token, me }) {
     })
   );
 
+  const taskRef = z.union([z.number().int().positive(), z.string().min(1).max(300)]);
   const taskFields = {
     contexte: z.string().max(5000).optional().describe('Détails, liens, prochaines étapes'),
     statut: z.enum(['todo', 'doing', 'done']).optional().describe('todo = À faire, doing = En cours, done = Fait'),
     priorite: z.enum(['high', 'medium', 'low']).optional().describe('high = Haute, medium = Moyenne, low = Basse'),
     responsables: z.array(z.string()).max(10).optional().describe('Noms des responsables (« moi » accepté) ; remplace la liste'),
+    depend_de: z
+      .array(taskRef)
+      .max(20)
+      .optional()
+      .describe('Tâches à terminer avant celle-ci (id ou titre) ; remplace la liste, [] pour la vider'),
   };
 
   // Champs communs à la création et à la modification → corps de l'API
-  async function taskBody(args, data) {
+  async function taskBody(args, data, current = null) {
     const body = {};
     const notes = [];
     if (args.titre !== undefined) body.title = args.titre;
@@ -303,6 +367,9 @@ function buildServer({ token, me }) {
       const resolved = resolvePeople(args.responsables, data.members, me);
       body.assignees = resolved.people.map((p) => (p.userId ? { userId: p.userId } : { name: p.name }));
       notes.push(...resolved.notes);
+    }
+    if (args.depend_de !== undefined || args.ajouter_depend_de?.length || args.retirer_depend_de?.length) {
+      body.dependsOn = dependsOnList(args, data.tasks, current?.dependsOn || []);
     }
     return { body, notes };
   }
@@ -324,7 +391,7 @@ function buildServer({ token, me }) {
       const data = await loadTasks();
       const { body, notes } = await taskBody(args, data);
       const { task } = await call('POST', '/tasks', body);
-      return { creee: taskView(task), remarques: notes };
+      return { creee: taskView(task, new Map(data.tasks.map((t) => [t.id, t]))), remarques: notes };
     })
   );
 
@@ -332,22 +399,28 @@ function buildServer({ token, me }) {
     'tache_modifier',
     {
       title: 'Modifier une tâche',
-      description: 'Modifie une tâche : seuls les champs fournis changent. Déplacer une tâche = changer son statut.',
+      description:
+        'Modifie une tâche : seuls les champs fournis changent. Déplacer une tâche = changer son statut. ' +
+        'Dépendances : depend_de remplace la liste ; ajouter_depend_de et retirer_depend_de la modifient.',
       inputSchema: {
         id: z.number().int().positive(),
         titre: z.string().min(1).max(300).optional(),
         ...taskFields,
         pole: z.string().nullable().optional().describe('Nom du pôle, ou null pour le retirer'),
         echeance: dateSchema.nullable().optional().describe('Date AAAA-MM-JJ, ou null pour la retirer'),
+        ajouter_depend_de: z.array(taskRef).max(20).optional().describe('Tâches (id ou titre) à ajouter à « dépend de »'),
+        retirer_depend_de: z.array(taskRef).max(20).optional().describe('Tâches (id ou titre) à retirer de « dépend de »'),
       },
       annotations: { ...RW, idempotentHint: true },
     },
     handler(async ({ id, ...args }) => {
       const data = await loadTasks();
-      const { body, notes } = await taskBody(args, data);
+      const current = data.tasks.find((t) => t.id === id);
+      if (!current) throw new ToolError(`Tâche ${id} introuvable`);
+      const { body, notes } = await taskBody(args, data, current);
       if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
       const { task } = await call('PATCH', `/tasks/${id}`, body);
-      return { modifiee: taskView(task), remarques: notes };
+      return { modifiee: taskView(task, new Map(data.tasks.map((t) => [t.id, t]))), remarques: notes };
     })
   );
 
@@ -1009,4 +1082,4 @@ function registerGalleryTools(server, call, RO) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages };
+module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView };
