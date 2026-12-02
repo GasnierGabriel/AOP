@@ -7,24 +7,25 @@ import { useConfirm } from './ConfirmProvider';
 
 const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ, fuseau local
 
+// Nouvelle opération : valeurs proposées par defaults (ex : dépense d'une commande), modifiables avant l'ajout
 const fromOperation = (o, defaults) => ({
   accountId: o?.accountId ?? defaults.accountId ?? '',
-  date: o?.date || today(),
-  label: o?.label || '',
+  date: o?.date || defaults.date || today(),
+  label: o?.label || defaults.label || '',
   direction: o ? (o.amount > 0 ? 'in' : 'out') : defaults.direction || 'out',
-  amount: o ? String(Math.abs(o.amount)).replace('.', ',') : '',
-  categoryId: o?.categoryId ?? '',
-  poleId: o?.poleId ?? '',
+  amount: o ? String(Math.abs(o.amount)).replace('.', ',') : defaults.amount ? String(defaults.amount).replace('.', ',') : '',
+  categoryId: o?.categoryId ?? defaults.categoryId ?? '',
+  poleId: o?.poleId ?? defaults.poleId ?? '',
   sponsorId: o?.sponsorId ?? '',
   reconciled: Boolean(o?.reconciled),
-  notes: o?.notes || '',
+  notes: o?.notes || defaults.notes || '',
 });
 
 /**
  * Ajout / modification d'une opération. Le sens (entrée ou sortie) est choisi à part : le montant saisi est toujours positif.
  * Pour un virement entre comptes, compte et rattachements sont fixes.
  */
-export default function TreasuryOperationDialog({ operation, accounts, categories, poles, sponsors, defaults = {}, onSave, onDelete, onClose }) {
+export default function TreasuryOperationDialog({ operation, accounts, categories, poles, sponsors, defaults = {}, title, onSave, onDelete, onClose }) {
   const isEdit = Boolean(operation?.id);
   const isTransfer = Boolean(operation?.transferGroup);
   const [form, setForm] = useState(() => fromOperation(operation, defaults));
@@ -80,7 +81,7 @@ export default function TreasuryOperationDialog({ operation, accounts, categorie
 
   return (
     <Modal onClose={onClose} busy={busy} className="modal-wide" labelledBy="treasury-op-title">
-      <h2 id="treasury-op-title">{isEdit ? (isTransfer ? 'Virement entre comptes' : 'Opération') : 'Nouvelle opération'}</h2>
+      <h2 id="treasury-op-title">{title || (isEdit ? (isTransfer ? 'Virement entre comptes' : 'Opération') : 'Nouvelle opération')}</h2>
       <form className="form" onSubmit={handleSubmit}>
         <div className="form-grid">
           <fieldset className="span-2 treasury-direction" disabled={isTransfer}>

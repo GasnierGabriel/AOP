@@ -78,6 +78,19 @@ ses liens. Le bouton **Carte** (`/taches?vue=carte`) dessine les chaînes de tâ
 une chaîne apparaît si l'une de ses tâches est retenue, les autres tâches de la chaîne sont estompées.
 Table `task_dependencies` ; API : champ `dependsOn` (liste d'ids) en lecture et en écriture sur `/api/tasks`.
 
+### Commandes
+
+Page **Commandes** (`/commandes`), pour tous les membres validés : chacun envoie une **demande d'achat** (article,
+fournisseur, lien, quantité, montant estimé, pôle, date de besoin, détails) et voit toutes les commandes. Statuts :
+Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande, **transporteur et n° de suivi du colis**
+(lien de suivi construit automatiquement), livraison prévue et montant payé. Seuls le **demandeur et le bureau**
+modifient une commande ; un message facultatif peut accompagner chaque changement (fil d'historique). Mails : le bureau
+à chaque nouvelle demande, le demandeur à chaque avancement (préférence « commandes » dans Informations de connexion).
+Le menu signale au bureau les demandes à traiter. Une fois la commande passée, le bureau peut **enregistrer la dépense
+en trésorerie** (pré-remplie). Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée. Tables
+`purchase_orders`, `purchase_order_events` ; API `/api/commandes`. Assistant IA : `commandes_lister`,
+`commande_details`, `commande_creer`, `commande_modifier` (pas de suppression).
+
 ### Trésorerie (bureau)
 
 Page **Trésorerie** (`/tresorerie`), réservée au bureau (l'API renvoie 403 aux autres) : comptes bancaires de l'asso

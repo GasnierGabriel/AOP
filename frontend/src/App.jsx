@@ -16,6 +16,7 @@ const MemberDetail = lazy(() => import('./pages/MemberDetail'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Gestion = lazy(() => import('./pages/Gestion'));
 const Tresorerie = lazy(() => import('./pages/Tresorerie'));
+const Commandes = lazy(() => import('./pages/Commandes'));
 const Connexion = lazy(() => import('./pages/Connexion'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const Sponsoring = lazy(() => import('./pages/Sponsoring'));
@@ -43,6 +44,7 @@ const PAGE_TITLES = [
   [/^\/sponsoring\/historique/, 'Historique du sponsoring'],
   [/^\/sponsoring/, 'Sponsoring'],
   [/^\/tresorerie/, 'Trésorerie'],
+  [/^\/commandes/, 'Commandes'],
   [/^\/gestion/, 'Gestion'],
   [/^\/wiki/, 'Wiki'],
   [/^\/galerie/, 'Galerie'],
@@ -335,6 +337,7 @@ export default function App() {
                 </BureauRoute>
               )}
             />
+            <Route path="/commandes" element={privateEl(<MemberRoute session={session}><Commandes session={session} onSessionChange={refreshSession} /></MemberRoute>)} />
             <Route
               path="/tresorerie"
               element={privateEl(
