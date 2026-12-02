@@ -3251,6 +3251,7 @@ a.accueil-item-title:hover { color: var(--link); }
   .expense-table .member-row .col-requester { grid-column: 1; grid-row: 2; font-size: 0.82rem; }
   .expense-table .member-row .col-status { grid-column: 2; grid-row: 2; }
   .expense-table .member-row .col-date { display: none; }
+}
 
 /* ============ Annuaire : en-tête, compteurs par statut, vue en cartes et fiche membre ============
    (placé après Sponsoring : les compteurs réutilisent .kpi / .kpi-button et en ajustent l'état actif) */
