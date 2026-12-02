@@ -14,7 +14,8 @@ function Progress({ status }) {
     <ol className="expense-steps" aria-label="Avancement">
       {STEPS.map((key, i) => {
         const label = EXPENSE_STATUSES.find((s) => s.key === key).label;
-        const state = status === 'rejected' ? (i === 0 ? 'done' : '') : i < current ? 'done' : i === current ? 'current' : '';
+        const state =
+          status === 'rejected' ? (i === 0 ? 'done' : '') : status === 'paid' || i < current ? 'done' : i === current ? 'current' : '';
         return (
           <li key={key} className={state ? `is-${state}` : ''} aria-current={state === 'current' ? 'step' : undefined}>
             {label}
