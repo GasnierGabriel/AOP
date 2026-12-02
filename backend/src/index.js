@@ -15,6 +15,7 @@ const taskRoutes = require('./routes/tasks');
 const galleryRoutes = require('./routes/gallery');
 const accueilRoutes = require('./routes/accueil');
 const tresorerieRoutes = require('./routes/tresorerie');
+const commandesRoutes = require('./routes/commandes');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
 const { startSponsoringExportScheduler } = require('./sponsoringExport');
@@ -51,6 +52,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/gallery', galleryRoutes);
 app.use('/api/accueil', accueilRoutes);
 app.use('/api/tresorerie', tresorerieRoutes);
+app.use('/api/commandes', commandesRoutes);
 app.use('/api/mcp', mcpApiRouter);
 
 app.use('/api', (req, res) => {

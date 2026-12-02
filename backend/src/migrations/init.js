@@ -614,6 +614,47 @@ CREATE TABLE IF NOT EXISTS treasury_log (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS treasury_log_created_idx ON treasury_log (created_at DESC);
+
+-- Commandes : demandes d'achat des membres, suivies jusqu'à la livraison (visibles par tous les membres)
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id                    SERIAL PRIMARY KEY,
+  title                 VARCHAR(200) NOT NULL,          -- article ou objet de la commande
+  supplier              VARCHAR(150),
+  url                   TEXT,                           -- page produit ou panier
+  quantity              INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  estimated_amount      NUMERIC(12,2) CHECK (estimated_amount >= 0),
+  final_amount          NUMERIC(12,2) CHECK (final_amount >= 0),   -- montant réellement payé
+  pole_id               INTEGER REFERENCES task_poles(id) ON DELETE SET NULL,
+  needed_by             DATE,
+  details               TEXT,
+  status                VARCHAR(12) NOT NULL DEFAULT 'requested'
+                          CHECK (status IN ('requested', 'pending', 'ordered', 'delivered', 'cancelled')),
+  order_reference       VARCHAR(100),
+  carrier               VARCHAR(20),
+  tracking_number       VARCHAR(300),
+  expected_delivery     DATE,
+  ordered_at            TIMESTAMPTZ,
+  delivered_at          TIMESTAMPTZ,
+  requested_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  treasury_operation_id INTEGER REFERENCES treasury_operations(id) ON DELETE SET NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS purchase_orders_status_idx ON purchase_orders (status, created_at DESC);
+
+-- Fil de chaque commande : création, changements de statut (avec un mot facultatif), suivi du colis, modifications
+CREATE TABLE IF NOT EXISTS purchase_order_events (
+  id         SERIAL PRIMARY KEY,
+  order_id   INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  via_mcp    BOOLEAN NOT NULL DEFAULT FALSE,
+  kind       VARCHAR(20) NOT NULL,     -- created, status, tracking, edited, expense
+  status     VARCHAR(12),
+  note       VARCHAR(1000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS purchase_order_events_order_idx ON purchase_order_events (order_id, created_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_orders BOOLEAN NOT NULL DEFAULT TRUE;
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`
