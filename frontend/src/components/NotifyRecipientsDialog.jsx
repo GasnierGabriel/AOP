@@ -78,17 +78,19 @@ export default function NotifyRecipientsDialog({ endpoint, what, bureauOnly = fa
             ))}
             {shown.length === 0 && <li className="muted small">Aucun membre ne correspond.</li>}
           </ul>
-          <p className="small notify-summary" role="status">
-            {saved ? 'Enregistré ✓' : selected.size ? `${selected.size} personne${selected.size > 1 ? 's' : ''} prévenue${selected.size > 1 ? 's' : ''}` : 'Tout le bureau est prévenu (par défaut)'}
-          </p>
+          <div className="notify-summary">
+            <span className="small" role="status">
+              {saved ? 'Enregistré ✓' : selected.size ? `${selected.size} personne${selected.size > 1 ? 's' : ''} prévenue${selected.size > 1 ? 's' : ''}` : 'Tout le bureau est prévenu (par défaut)'}
+            </span>
+            {selected.size > 0 && !saved && (
+              <button type="button" className="link-button small" onClick={() => setSelected(new Set())} disabled={busy}>
+                Revenir à tout le bureau
+              </button>
+            )}
+          </div>
         </>
       )}
       <div className="modal-actions">
-        {selected.size > 0 && (
-          <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set())} disabled={busy}>
-            Revenir à tout le bureau
-          </button>
-        )}
         <span className="spacer" />
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
           Annuler
