@@ -3505,4 +3505,5 @@ a.accueil-item-title:hover { color: var(--link); }
 .notify-list li:last-child { border-bottom: none; }
 .notify-list .checkbox-line { margin: 0; align-items: center; }
 .badge-bureau { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--navy); color: var(--white); font-size: 0.68rem; font-weight: 600; text-transform: uppercase; }
-.notify-summary { margin: 8px 0 0; font-weight: 600; }
+.notify-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 8px 0 0; }
+.notify-summary [role='status'] { font-weight: 600; }

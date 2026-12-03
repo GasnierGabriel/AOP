@@ -85,7 +85,7 @@ fournisseur, lien, quantité, montant estimé, pôle, date de besoin, détails) 
 Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande, **transporteur et n° de suivi du colis**
 (lien de suivi construit automatiquement), livraison prévue et montant payé. Seuls le **demandeur et le bureau**
 modifient une commande ; un message facultatif peut accompagner chaque changement (fil d'historique). Mails : à chaque
-nouvelle demande, les membres choisis par le bureau (bouton **Notifications** : trésorier, président…, sinon tout le
+nouvelle demande, les membres du bureau choisis (bouton **Notifications** : trésorier, président…, sinon tout le
 bureau) ; le demandeur à chaque avancement (préférence « commandes » dans Informations de connexion).
 Le menu signale au bureau les demandes à traiter. Une fois la commande passée, le bureau peut **enregistrer la dépense
 en trésorerie** (pré-remplie). Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée. Tables
