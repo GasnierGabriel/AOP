@@ -312,6 +312,33 @@ router.use(authenticateToken, requireMember);
 
 const isOwner = (row, user) => row.submitter_user_id === user.id;
 
+
+// GET|PUT /notifications — destinataires du mail « nouvelle … » (bureau). Liste vide = tout le bureau.
+function recipientsRoutesExpenses(router, topic, wrapFn) {
+  const { getRecipients, getCandidates, setRecipients, RecipientsError } = require('../notificationRecipients');
+  router.get(
+    '/notifications',
+    wrapFn(async (req, res) => {
+      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
+      const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates(topic)]);
+      res.json({ recipients, candidates });
+    })
+  );
+  router.put(
+    '/notifications',
+    wrapFn(async (req, res) => {
+      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
+      try {
+        res.json({ recipients: await setRecipients(topic, req.body?.userIds, req.user.id) });
+      } catch (err) {
+        if (err instanceof RecipientsError) return res.status(400).json({ error: err.message });
+        throw err;
+      }
+    })
+  );
+}
+recipientsRoutesExpenses(router, 'expenses', wrap);
+
 // GET /api/notes-de-frais/mes-notes — notes du membre connecté
 router.get(
   '/mes-notes',

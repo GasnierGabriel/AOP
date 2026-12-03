@@ -3497,3 +3497,12 @@ a.accueil-item-title:hover { color: var(--link); }
   .member-hero-linkedin { margin-top: 8px; }
   .member-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 16px 20px; }
   .member-fact-wide { grid-column: 1 / -1; }}
+
+/* Destinataires des mails (commandes, notes de frais) */
+.notify-search { width: 100%; margin: 4px 0 8px; }
+.notify-list { max-height: 45vh; margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: 6px; }
+.notify-list li { padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.notify-list li:last-child { border-bottom: none; }
+.notify-list .checkbox-line { margin: 0; align-items: center; }
+.badge-bureau { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--navy); color: var(--white); font-size: 0.68rem; font-weight: 600; text-transform: uppercase; }
+.notify-summary { margin: 8px 0 0; font-weight: 600; }

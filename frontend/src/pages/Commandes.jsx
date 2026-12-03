@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import Avatar from '../components/Avatar';
+import NotifyRecipientsDialog from '../components/NotifyRecipientsDialog';
 import OrderDialog, { TrackingLink } from '../components/OrderDialog';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { OPEN_STATUSES, ORDER_STATUSES, ORDER_STATUS_LABEL, formatAmount } from '../ordersConfig';
@@ -16,6 +17,7 @@ export default function Commandes({ session, onSessionChange }) {
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null); // {} : nouvelle demande ; commande : consultation / suivi
   const [expense, setExpense] = useState(null); // { order, treasury } : dépense à enregistrer (bureau)
+  const [notifyOpen, setNotifyOpen] = useState(false); // bureau : qui prévenir des nouvelles demandes
   const [params, setParams] = useSearchParams();
   const isBureau = Boolean(session?.user.isBureau);
   const myId = session?.user.id;
@@ -132,6 +134,11 @@ export default function Commandes({ session, onSessionChange }) {
           <p className="muted">Demandes d’achat de l’asso, suivies jusqu’à la livraison</p>
         </div>
         <div className="wiki-header-actions">
+          {isBureau && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setNotifyOpen(true)} title="Qui reçoit un mail à chaque nouvelle demande">
+              Notifications
+            </button>
+          )}
           <button type="button" className="btn btn-light" onClick={() => setDialog({})}>
             + Nouvelle demande
           </button>
@@ -294,6 +301,7 @@ export default function Commandes({ session, onSessionChange }) {
           onClose={() => setDialog(null)}
         />
       )}
+      {notifyOpen && <NotifyRecipientsDialog endpoint="/commandes" what="nouvelle demande de commande" onClose={() => setNotifyOpen(false)} />}
       {expense && (
         <TreasuryOperationDialog
           title="Dépense de la commande"
