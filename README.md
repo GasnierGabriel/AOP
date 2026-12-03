@@ -84,8 +84,9 @@ Page **Commandes** (`/commandes`), pour tous les membres validés : chacun envoi
 fournisseur, lien, quantité, montant estimé, pôle, date de besoin, détails) et voit toutes les commandes. Statuts :
 Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande, **transporteur et n° de suivi du colis**
 (lien de suivi construit automatiquement), livraison prévue et montant payé. Seuls le **demandeur et le bureau**
-modifient une commande ; un message facultatif peut accompagner chaque changement (fil d'historique). Mails : le bureau
-à chaque nouvelle demande, le demandeur à chaque avancement (préférence « commandes » dans Informations de connexion).
+modifient une commande ; un message facultatif peut accompagner chaque changement (fil d'historique). Mails : à chaque
+nouvelle demande, les membres choisis par le bureau (bouton **Notifications** : trésorier, président…, sinon tout le
+bureau) ; le demandeur à chaque avancement (préférence « commandes » dans Informations de connexion).
 Le menu signale au bureau les demandes à traiter. Une fois la commande passée, le bureau peut **enregistrer la dépense
 en trésorerie** (pré-remplie). Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée. Tables
 `purchase_orders`, `purchase_order_events` ; API `/api/commandes`. Assistant IA : `commandes_lister`,
@@ -100,7 +101,8 @@ par connexion, champ piège anti-robots). Chaque note reçoit une référence (`
 secret** envoyé par mail (`/note-de-frais/suivi/<jeton>`), qui permet aussi de la compléter. Statuts : Soumise →
 En vérification → À compléter (message obligatoire) → Validée → Remboursée, ou Refusée (motif obligatoire). **Mails** :
 accusé de réception au demandeur, puis un mail à chaque changement de statut ou message du bureau (les externes les
-reçoivent toujours ; les membres peuvent les couper) ; le bureau est prévenu de chaque note déposée ou complétée. Le
+reçoivent toujours ; les membres peuvent les couper) ; chaque note déposée ou complétée est signalée aux membres du
+bureau choisis (bouton **Notifications** : trésorier, président…, sinon tout le bureau ; table `notification_recipients`). Le
 **bureau** voit toutes les notes, l'IBAN complet à la demande (masqué partout ailleurs, jamais dans les mails), des
 notes internes, et peut enregistrer le remboursement en trésorerie. L'**IBAN est effacé 90 jours** après le
 remboursement ou le refus. Justificatifs : 6 par envoi (10 Mo chacun, 25 Mo au total), type vérifié sur le contenu,

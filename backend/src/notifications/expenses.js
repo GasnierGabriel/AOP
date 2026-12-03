@@ -5,6 +5,7 @@ const { query } = require('../db');
 const mailer = require('../mailer');
 const { STATUS_LABEL, maskIban } = require('../expenses');
 const { frDate } = require('./time');
+const { recipientsFor } = require('../notificationRecipients');
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const trackingLink = (token) => `${mailer.PUBLIC_URL}/note-de-frais/suivi/${token}`;
@@ -82,10 +83,7 @@ async function loadReport(id) {
 const enabled = () => mailer.isEnabled() && process.env.EXPENSE_NOTIFICATIONS !== 'off';
 
 async function notifyBureau(report, { completed = false, note = null, exceptUserId = null } = {}) {
-  const { rows } = await query(
-    `SELECT id, email, full_name FROM users WHERE is_bureau AND status <> 'prospect' AND notify_expenses AND id <> $1`,
-    [exceptUserId || 0]
-  );
+  const rows = await recipientsFor('expenses', { exceptUserId });
   for (const recipient of rows) {
     try {
       await mailer.sendMail({ to: recipient.email, ...buildBureauMail({ recipient, report, completed, note }) });

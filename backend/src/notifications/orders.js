@@ -4,6 +4,7 @@ const { query } = require('../db');
 const mailer = require('../mailer');
 const { STATUS_LABEL, CARRIERS, trackingUrl } = require('../orders');
 const { frDate } = require('./time');
+const { recipientsFor } = require('../notificationRecipients');
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const link = (id) => `${mailer.PUBLIC_URL}/commandes?commande=${id}`;
@@ -72,10 +73,7 @@ async function notifyNewOrder(orderId, actor) {
   if (!enabled()) return { sent: 0 };
   const order = await loadOrder(orderId);
   if (!order) return { sent: 0 };
-  const { rows: recipients } = await query(
-    `SELECT id, email, full_name FROM users WHERE is_bureau AND status <> 'prospect' AND notify_orders AND id <> $1`,
-    [actor.id]
-  );
+  const recipients = await recipientsFor('orders', { exceptUserId: actor.id });
   let sent = 0;
   for (const recipient of recipients) {
     try {

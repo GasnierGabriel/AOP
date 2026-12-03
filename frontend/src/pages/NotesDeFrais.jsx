@@ -5,6 +5,7 @@ import { useConfirm } from '../components/ConfirmProvider';
 import ExpenseDetails, { ExpenseComplete, ExpenseStatusPill } from '../components/ExpenseDetails';
 import ExpenseForm from '../components/ExpenseForm';
 import Modal from '../components/Modal';
+import NotifyRecipientsDialog from '../components/NotifyRecipientsDialog';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { EXPENSE_STATUSES, OPEN_EXPENSE_STATUSES, formatEuro } from '../expensesConfig';
 import { formatDate } from '../utils';
@@ -151,6 +152,7 @@ export default function NotesDeFrais({ session, onSessionChange }) {
   const [openId, setOpenId] = useState(Number(params.get('note')) || null);
   const [expense, setExpense] = useState(null); // { report, treasury }
   const [copied, setCopied] = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false); // bureau : qui prévenir des nouvelles notes
 
   const updateParams = (changes) => {
     const next = new URLSearchParams(params);
@@ -240,6 +242,11 @@ export default function NotesDeFrais({ session, onSessionChange }) {
           <p className="muted">{view === 'bureau' ? 'Toutes les notes de frais · bureau' : 'Tes demandes de remboursement et leur suivi'}</p>
         </div>
         <div className="wiki-header-actions">
+          {isBureau && view === 'bureau' && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setNotifyOpen(true)} title="Qui reçoit un mail à chaque nouvelle note de frais">
+              Notifications
+            </button>
+          )}
           {isBureau && (
             <div className="view-switch" role="group" aria-label="Affichage">
               <button type="button" className={view === 'bureau' ? 'is-active' : ''} aria-pressed={view === 'bureau'} onClick={() => updateParams({ vue: null, statut: null })}>
@@ -434,6 +441,9 @@ export default function NotesDeFrais({ session, onSessionChange }) {
         </Modal>
       )}
 
+      {notifyOpen && (
+        <NotifyRecipientsDialog endpoint="/notes-de-frais" what="note de frais déposée ou complétée" bureauOnly onClose={() => setNotifyOpen(false)} />
+      )}
       {expense && (
         <TreasuryOperationDialog
           title="Remboursement de la note de frais"
