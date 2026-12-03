@@ -21,7 +21,9 @@ export default function NotifyRecipientsDialog({ endpoint, what, bureauOnly = fa
       .get(`${endpoint}/notifications`)
       .then((res) => {
         setData(res.data);
-        setSelected(new Set(res.data.recipients.map((r) => r.id)));
+        // Un ancien choix qui n'est plus possible (membre sorti du bureau) n'est pas recoché
+        const allowed = new Set(res.data.candidates.map((c) => c.id));
+        setSelected(new Set(res.data.recipients.filter((r) => allowed.has(r.id)).map((r) => r.id)));
       })
       .catch((err) => setError(errorMessage(err, 'Impossible de charger les réglages')));
   }, [endpoint]);

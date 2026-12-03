@@ -301,7 +301,7 @@ export default function Commandes({ session, onSessionChange }) {
           onClose={() => setDialog(null)}
         />
       )}
-      {notifyOpen && <NotifyRecipientsDialog endpoint="/commandes" what="nouvelle demande de commande" onClose={() => setNotifyOpen(false)} />}
+      {notifyOpen && <NotifyRecipientsDialog endpoint="/commandes" what="nouvelle demande de commande" bureauOnly onClose={() => setNotifyOpen(false)} />}
       {expense && (
         <TreasuryOperationDialog
           title="Dépense de la commande"

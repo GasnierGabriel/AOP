@@ -3,7 +3,7 @@
 const { query, pool } = require('./db');
 
 const TOPICS = {
-  orders: { prefColumn: 'notify_orders', bureauOnly: false, label: 'nouvelle demande de commande' },
+  orders: { prefColumn: 'notify_orders', bureauOnly: true, label: 'nouvelle demande de commande' },
   expenses: { prefColumn: 'notify_expenses', bureauOnly: true, label: 'note de frais déposée ou complétée' },
 };
 
@@ -19,7 +19,7 @@ async function getRecipients(topic) {
   return rows.map((r) => ({ id: r.id, fullName: r.full_name, isBureau: r.is_bureau, status: r.status }));
 }
 
-/** Membres qu'on peut choisir : membres actifs ou honoraires (commandes), bureau seulement (notes de frais). */
+/** Membres qu'on peut choisir : membres du bureau. */
 async function getCandidates(topic) {
   const { rows } = await query(
     `SELECT id, full_name, is_bureau FROM users
@@ -39,7 +39,7 @@ async function setRecipients(topic, userIds, byUserId) {
   const allowed = new Set((await getCandidates(topic)).map((c) => c.id));
   const refused = ids.filter((id) => !allowed.has(id));
   if (refused.length) {
-    throw new RecipientsError(TOPICS[topic].bureauOnly ? 'Seuls des membres du bureau peuvent être prévenus des notes de frais' : 'Membre introuvable ou non actif');
+    throw new RecipientsError(TOPICS[topic].bureauOnly ? 'Seuls des membres du bureau peuvent être choisis' : 'Membre introuvable ou non actif');
   }
   const client = await pool.connect();
   try {
