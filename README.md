@@ -78,6 +78,68 @@ ses liens. Le bouton **Carte** (`/taches?vue=carte`) dessine les chaînes de tâ
 une chaîne apparaît si l'une de ses tâches est retenue, les autres tâches de la chaîne sont estompées.
 Table `task_dependencies` ; API : champ `dependsOn` (liste d'ids) en lecture et en écriture sur `/api/tasks`.
 
+### Commandes
+
+Page **Commandes** (`/commandes`), pour tous les membres validés : chacun envoie une **demande d'achat** (article,
+fournisseur, lien, quantité, montant estimé, pôle, date de besoin, détails) et voit toutes les commandes. Statuts :
+Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande, **transporteur et n° de suivi du colis**
+(lien de suivi construit automatiquement), livraison prévue et montant payé. Seuls le **demandeur et le bureau**
+modifient une commande ; un message facultatif peut accompagner chaque changement (fil d'historique). Mails : à chaque
+nouvelle demande, les membres du bureau choisis (bouton **Notifications** : trésorier, président…, sinon tout le
+bureau) ; le demandeur à chaque avancement (préférence « commandes » dans Informations de connexion).
+Le menu signale au bureau les demandes à traiter. Une fois la commande passée, le bureau peut **enregistrer la dépense
+en trésorerie** (pré-remplie). Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée. Tables
+`purchase_orders`, `purchase_order_events` ; API `/api/commandes`. Assistant IA : `commandes_lister`,
+`commande_details`, `commande_creer`, `commande_modifier` (pas de suppression).
+
+### Notes de frais
+
+Page **Notes de frais** (`/notes-de-frais`) : chaque membre dépose ses notes (objet, montant, date, pôle, détails, IBAN
+et titulaire, justificatifs PDF ou photos) et suit les siennes. Les **personnes extérieures** passent par le formulaire
+public **`/note-de-frais`** (sans compte : nom, mail, accord sur l'usage des données ; limité à 5 envois par heure et
+par connexion, champ piège anti-robots). Chaque note reçoit une référence (`NDF-2026-0042`) et un **lien de suivi
+secret** envoyé par mail (`/note-de-frais/suivi/<jeton>`), qui permet aussi de la compléter. Statuts : Soumise →
+En vérification → À compléter (message obligatoire) → Validée → Remboursée, ou Refusée (motif obligatoire). **Mails** :
+accusé de réception au demandeur, puis un mail à chaque changement de statut ou message du bureau (les externes les
+reçoivent toujours ; les membres peuvent les couper) ; chaque note déposée ou complétée est signalée aux membres du
+bureau choisis (bouton **Notifications** : trésorier, président…, sinon tout le bureau ; table `notification_recipients`). Le
+**bureau** voit toutes les notes, l'IBAN complet à la demande (masqué partout ailleurs, jamais dans les mails), des
+notes internes, et peut enregistrer le remboursement en trésorerie. L'**IBAN est effacé 90 jours** après le
+remboursement ou le refus. Justificatifs : 6 par envoi (10 Mo chacun, 25 Mo au total), type vérifié sur le contenu,
+photos réenregistrées en JPEG sans métadonnées (HEIC converti), stockés dans la base. Tables `expense_reports`,
+`expense_report_files`, `expense_report_events` ; API `/api/notes-de-frais`.
+
+### Trésorerie (bureau)
+
+Page **Trésorerie** (`/tresorerie`), réservée au bureau (l'API renvoie 403 aux autres) : comptes bancaires de l'asso
+(compte courant, livret…) avec un **solde de départ** daté, puis les **opérations** saisies à la main ou par l'assistant
+IA : date, libellé, montant (entrée ou dépense), catégorie (liste modifiable), pôle, partenaire du sponsoring, notes.
+Chaque opération peut être **pointée** quand elle apparaît sur le relevé : le « solde pointé » doit alors égaler celui
+de la banque, et le filtre « À pointer » montre les écarts. Les **virements entre comptes** créent deux opérations liées
+(exclues des recettes et dépenses). La page montre les soldes, la courbe du solde sur la saison (1er septembre →
+31 août) et la répartition par catégorie. Un compte avec des opérations s'archive au lieu d'être supprimé. Toute
+modification est inscrite au **journal** (`treasury_log`, bouton Historique), avec l'auteur et le passage éventuel par
+un assistant IA. Montants en `NUMERIC(12,2)`, calculés en centimes. Tables `treasury_accounts`, `treasury_categories`,
+`treasury_operations`, `treasury_log` ; API `/api/tresorerie` (`GET /`, `/historique`, `POST|PATCH|DELETE /operations`,
+`POST /virements`, `/comptes`, `/categories`). Assistant IA (bureau seulement) : `tresorerie_etat`,
+`tresorerie_operations`, `tresorerie_ajouter`, `tresorerie_modifier`, `tresorerie_virement` ; il ne peut ni supprimer
+une opération ni gérer les comptes et catégories.
+
+### Sauvegarde de la trésorerie et des notes de frais dans le Drive
+
+Chaque jour à 6 h (heure de Paris), Périclès écrit deux Google Sheets dans le Drive partagé **Bureau › Trésorerie ›
+S27** (`TREASURY_EXPORT_FOLDER_ID`) : « Trésorerie – export Périclès (à jour) » (résumé des comptes, opérations,
+saison par catégorie, journal) et « Notes de frais – export Périclès (à jour) » (résumé par statut, notes, historique),
+avec une copie datée par jour dans « Archives export Périclès » (90 jours). Les **justificatifs** des notes de frais y
+sont copiés une seule fois, un dossier par note dans « Justificatifs notes de frais » ; **90 jours après la clôture** de
+la note (remboursée ou refusée), leur contenu est **retiré du serveur Périclès** une fois la copie du Drive vérifiée
+(présente, pas à la corbeille, même taille ; sinon le fichier est gardé et recopié) — Périclès affiche alors « archivé
+dans le Drive du bureau » (`EXPENSE_RECEIPT_RETENTION_DAYS`, 90 par défaut, 30 au minimum). **Aucun IBAN n'est exporté.**
+Bouton « Exporter maintenant » et liens sur la page Trésorerie ; journal `treasury_exports`. Le compte de service doit
+être « Gestionnaire de contenu » du dossier (« Contributeur » suffit pour écrire, mais les copies de plus de 90 jours ne
+partent alors pas à la corbeille). Variables : `TREASURY_EXPORT_FOLDER_ID`, `TREASURY_EXPORT_HOUR` (6),
+`TREASURY_EXPORT_ARCHIVE_DAYS` (90), `TREASURY_EXPORT=off` pour couper.
+
 ### Relance des tâches en retard (mail)
 
 Chaque matin à partir de 8 h (heure de Paris, `TASK_REMINDER_HOUR`), chaque responsable inscrit reçoit **un seul

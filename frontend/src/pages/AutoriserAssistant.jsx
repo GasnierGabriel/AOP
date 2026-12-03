@@ -54,6 +54,9 @@ export default function AutoriserAssistant({ session }) {
             <li>✔ Consulter, créer et modifier les pages du wiki (chaque modification reste dans l'historique)</li>
             {request.canSponsoring && <li>✔ Consulter et mettre à jour le sponsoring (partenaires, contacts, contreparties)</li>}
             {request.canGallery && <li>✔ Parcourir la galerie photos et voir les photos (sans rien y modifier)</li>}
+            <li>✔ Consulter les commandes, en demander et suivre les tiennes</li>
+            <li>{request.canTreasury ? '✔ Voir et traiter toutes les notes de frais (sans jamais voir les IBAN)' : '✔ Voir tes notes de frais et répondre au bureau quand il demande un complément'}</li>
+            {request.canTreasury && <li>✔ Consulter la trésorerie, y ajouter ou modifier des opérations et lancer sa sauvegarde dans le Drive (bureau, sans suppression)</li>}
             <li>✘ Rien supprimer d'autre (commentaires, wiki, sponsoring), ni accéder à tes informations de connexion</li>
           </ul>
           <p className="muted small">

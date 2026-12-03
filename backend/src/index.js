@@ -14,6 +14,10 @@ const wikiRoutes = require('./routes/wiki');
 const taskRoutes = require('./routes/tasks');
 const galleryRoutes = require('./routes/gallery');
 const accueilRoutes = require('./routes/accueil');
+const tresorerieRoutes = require('./routes/tresorerie');
+const commandesRoutes = require('./routes/commandes');
+const notesDeFraisRoutes = require('./routes/notesDeFrais');
+const { startTreasuryExportScheduler } = require('./treasuryExport');
 const { mountMcp, mcpApiRouter } = require('./mcp');
 const { startNotificationScheduler } = require('./notifications/scheduler');
 const { startSponsoringExportScheduler } = require('./sponsoringExport');
@@ -21,7 +25,10 @@ const { startSponsoringExportScheduler } = require('./sponsoringExport');
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.disable('x-powered-by'); // ne pas annoncer la technologie du serveur
-app.set('trust proxy', 1); // derrière Caddy : IP réelle des visiteurs (limites de débit)
+// Derrière Caddy (et l'edge de la vitrine), sur réseau privé : on remonte X-Forwarded-For en ignorant les proxys aux
+// adresses privées, pour obtenir l'IP réelle du visiteur (limites de débit). Un client ne peut pas l'usurper : le premier
+// Caddy exposé à Internet remplace l'en-tête qu'il reçoit.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
 // Serveur MCP et routes OAuth standard, avec leurs propres règles CORS et de lecture du corps
 mountMcp(app);
@@ -29,6 +36,8 @@ mountMcp(app);
 app.use(cors({
   origin: (process.env.CORS_ORIGIN || 'http://localhost:3001').split(',').map((o) => o.trim()),
 }));
+// Notes de frais : justificatifs envoyés en base64 dans le corps (25 Mo au plus, soit ~34 Mo encodés)
+app.use('/api/notes-de-frais', express.json({ limit: '36mb' }));
 app.use(express.json({ limit: '512kb' })); // pages du wiki : jusqu'à 100 000 caractères
 
 app.get('/api/health', async (req, res) => {
@@ -49,6 +58,9 @@ app.use('/api/wiki', wikiRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/gallery', galleryRoutes);
 app.use('/api/accueil', accueilRoutes);
+app.use('/api/tresorerie', tresorerieRoutes);
+app.use('/api/commandes', commandesRoutes);
+app.use('/api/notes-de-frais', notesDeFraisRoutes);
 app.use('/api/mcp', mcpApiRouter);
 
 app.use('/api', (req, res) => {
@@ -90,6 +102,9 @@ waitForDatabase()
     app.listen(PORT, () => console.log(`🚀 API Périclès sur le port ${PORT}`));
     startNotificationScheduler();
     startSponsoringExportScheduler({ loadSponsors: sponsoringRoutes.loadAllSponsors });
+    startTreasuryExportScheduler();
+    // Notes de frais : IBAN effacés 90 jours après la clôture (vérifié toutes les 6 heures)
+    setInterval(() => notesDeFraisRoutes.purgeExpiredIbans().catch((err) => console.error('Notes de frais : purge des IBAN', err)), 6 * 3600 * 1000).unref();
   })
   .catch((err) => {
     console.error('❌ Démarrage impossible (PostgreSQL ou migration)', err);

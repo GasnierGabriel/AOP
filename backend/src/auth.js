@@ -17,7 +17,7 @@ if (process.env.NODE_ENV === 'production' && JWT_SECRET.startsWith('dev_')) {
 const USER_FIELDS = [
   'id', 'email', 'full_name', 'linkedin_url', 'status',
   'is_bureau', 'level', 'promo', 'created_at', 'updated_at',
-  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned',
+  'google_email', 'google_linked_at', 'notify_task_reminders', 'notify_weekly_digest', 'notify_task_assigned', 'notify_orders', 'notify_expenses',
   'avatar_id',
 ];
 
@@ -82,9 +82,26 @@ async function revokeToken(token) {
 /* Jetons des assistants IA (MCP) : accès limité aux Tâches, au Wiki, au Sponsoring et à la Galerie (lecture seule).
    Seule suppression permise : une tâche du Kanban (avec les mêmes droits que dans l'interface : son auteur ou le bureau). */
 const MCP_TOKEN_PREFIX = 'erpmcp_';
-const MCP_ALLOWED_PATHS = [/^\/api\/tasks(\/|\?|$)/, /^\/api\/sponsoring(\/|\?|$)/, /^\/api\/wiki(\/|\?|$)/, /^\/api\/auth\/me(\?|$)/];
+const MCP_ALLOWED_PATHS = [
+  /^\/api\/tasks(\/|\?|$)/,
+  /^\/api\/sponsoring(\/|\?|$)/,
+  /^\/api\/wiki(\/|\?|$)/,
+  /^\/api\/commandes(\/|\?|$)/, // commandes : consulter, demander, mettre à jour (pas de suppression)
+  /^\/api\/auth\/me(\?|$)/,
+];
 const MCP_ALLOWED_DELETES = [/^\/api\/tasks\/\d+(\?|$)/];
-const MCP_READ_ONLY_PATHS = [/^\/api\/gallery\/(albums|photos)(\/|\?|$)/]; // galerie : consultation seulement
+const MCP_READ_ONLY_PATHS = [
+  /^\/api\/gallery\/(albums|photos)(\/|\?|$)/, // galerie : consultation seulement
+  /^\/api\/tresorerie(\/historique|\/export)?(\?|$)/, // trésorerie (bureau, vérifié par la route) : consultation…
+  /^\/api\/notes-de-frais(\/mes-notes|\/\d+)?(\?|$)/, // notes de frais : les siennes, toutes pour le bureau (jamais les fichiers)
+];
+// … et ajout / modification d'opérations et de virements (ni comptes, ni catégories, ni suppression)
+const MCP_WRITE_PATHS = [
+  /^\/api\/tresorerie\/operations(\/\d+)?(\?|$)/,
+  /^\/api\/tresorerie\/virements(\?|$)/,
+  /^\/api\/tresorerie\/export(\?|$)/,
+  /^\/api\/notes-de-frais\/\d+(\/completer)?(\?|$)/, // traitement (bureau) ou réponse du demandeur ; pas de dépôt ni de suppression
+];
 
 // Jeton d'accès OAuth ou jeton personnel encore valable (null sinon)
 async function findMcpToken(token) {
@@ -103,10 +120,11 @@ async function authenticateMcpToken(req, res, next, token) {
     req.method === 'DELETE'
       ? MCP_ALLOWED_DELETES.some((re) => re.test(req.originalUrl))
       : MCP_ALLOWED_PATHS.some((re) => re.test(req.originalUrl)) ||
-        (req.method === 'GET' && MCP_READ_ONLY_PATHS.some((re) => re.test(req.originalUrl)));
+        (req.method === 'GET' && MCP_READ_ONLY_PATHS.some((re) => re.test(req.originalUrl))) ||
+        (['POST', 'PATCH'].includes(req.method) && MCP_WRITE_PATHS.some((re) => re.test(req.originalUrl)));
   if (!allowed) {
     return res.status(403).json({
-      error: 'Action non autorisée pour un assistant IA (tâches, wiki, sponsoring et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
+      error: 'Action non autorisée pour un assistant IA (tâches, wiki, commandes, notes de frais, sponsoring, trésorerie et consultation de la galerie uniquement ; seule suppression possible : une tâche)',
     });
   }
   const found = await findMcpToken(token);

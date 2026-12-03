@@ -205,6 +205,9 @@ function buildServer({ token, me }) {
     {
       instructions:
         "Périclès, l'outil interne de l'association ARECE (Formula Student, ECE Paris). Tu agis au nom du membre connecté, avec ses droits. " +
+        (me.isBureau
+          ? `${me.fullName} est membre du BUREAU : il voit et gère tout (commandes de tous, toutes les notes de frais, trésorerie). `
+          : `${me.fullName} est un membre (pas du bureau) : il gère ses propres demandes ; la trésorerie et le traitement des notes de frais sont réservés au bureau. `) +
         'Tâches : Kanban de l’asso (À faire / En cours / Fait), avec pôle, priorité, échéance, responsables et commentaires. ' +
         'Une tâche peut dépendre d’autres tâches (à terminer avant elle) : elle est « bloquée » tant que l’une d’elles n’est pas faite, ' +
           'et Périclès refuse les boucles (A attend B qui attend A). La vue « Carte » de Périclès dessine ces chaînes. ' +
@@ -218,10 +221,27 @@ function buildServer({ token, me }) {
           ? 'Galerie : photos de l’asso en lecture seule, rangées par albums et sous-albums (galerie_chercher, galerie_album, galerie_photo) ; ' +
             'les outils renvoient des miniatures que tu peux regarder pour décrire ou choisir des photos, et des liens à donner au membre. '
           : '') +
+        'Commandes : demandes d’achat de l’asso (commandes_lister, commande_details, commande_creer, commande_modifier), visibles par tous les membres ; ' +
+          'statuts Demandée → En attente → Commandée → Livrée (ou Annulée), avec n° de commande et suivi du colis. Seuls le demandeur et le bureau modifient une commande. ' +
+        'Notes de frais (remboursement de dépenses avancées pour l’asso) : statuts Soumise → En vérification → À compléter → Validée → Remboursée, ou Refusée. ' +
+        (me.isBureau
+          ? 'Le bureau voit toutes les notes (notes_de_frais_lister, note_de_frais_details) et les traite (note_de_frais_statut) : chaque changement de statut ' +
+            'ou message est envoyé par mail au demandeur, « À compléter » et « Refusée » exigent un message ; les notes internes ne sont vues que par le bureau. ' +
+            'Avant de passer une note en « Validée » ou « Remboursée », demande confirmation au membre. '
+          : 'Le membre voit ses propres notes (notes_de_frais_lister, note_de_frais_details) et répond au bureau quand une note est « À compléter » (note_de_frais_completer). ') +
+        `Une nouvelle note de frais se dépose dans Périclès (${PUBLIC_URL}/notes-de-frais), car il faut joindre les justificatifs ; une personne extérieure utilise ${PUBLIC_URL}/note-de-frais. ` +
+        'L’IBAN n’est jamais transmis à l’assistant (seulement masqué). ' +
+        (me.isBureau
+          ? 'Trésorerie (bureau seulement) : comptes bancaires de l’asso, opérations (entrées et sorties) classées par catégorie, pôle et partenaire, ' +
+            'pointées quand elles apparaissent sur le relevé bancaire (tresorerie_etat, tresorerie_operations, tresorerie_ajouter, tresorerie_modifier, tresorerie_virement). ' +
+            'La trésorerie et les notes de frais sont sauvegardées chaque jour dans le Drive du bureau (Bureau › Trésorerie › S27) ; tresorerie_sauvegarder lance une sauvegarde immédiate. ' +
+            'Avant d’enregistrer une opération, vérifie avec le membre le montant, le sens (entrée ou sortie), la date et le compte. ' +
+            'Ce sont des données financières confidentielles : ne les communique qu’au membre du bureau connecté. '
+          : '') +
         'Suppression : seules les tâches peuvent être supprimées depuis l’assistant (tache_supprimer), par leur auteur ou le bureau. ' +
         'C’est définitif : demande toujours une confirmation explicite au membre, en citant le titre exact, avant d’appeler tache_supprimer ; ' +
         'pour une tâche simplement terminée, préfère la passer en « Fait ». ' +
-        `Tout le reste (commentaires, pages du wiki, partenaires) se supprime dans Périclès (${PUBLIC_URL}). ` +
+        `Tout le reste (commentaires, pages du wiki, partenaires, commandes${me.isBureau ? ', opérations de trésorerie, notes de frais' : ''}) se supprime dans Périclès (${PUBLIC_URL}). ` +
         'Appelle pericles_reference pour connaître les pôles, les membres et les valeurs possibles avant de créer ou modifier. ' +
         'Réponds en français.',
     }
@@ -242,7 +262,21 @@ function buildServer({ token, me }) {
     handler(async () => {
       const data = await loadTasks();
       const result = {
-        moi: { nom: me.fullName, bureau: me.isBureau, acces_sponsoring: me.canSponsoring },
+        moi: {
+          nom: me.fullName,
+          bureau: me.isBureau,
+          acces_sponsoring: me.canSponsoring,
+          acces_galerie: me.canGallery,
+          peut: [
+            'tâches : lister, créer, modifier, commenter, supprimer les siennes' + (me.isBureau ? ' (et celles des autres)' : ''),
+            'wiki : lire, créer, modifier des pages',
+            'commandes : voir toutes, demander, modifier ' + (me.isBureau ? 'toutes' : 'les siennes'),
+            me.isBureau ? 'notes de frais : voir et traiter toutes les notes' : 'notes de frais : voir les siennes, répondre quand elles sont « À compléter »',
+            ...(me.canSponsoring ? ['sponsoring : suivre les partenaires'] : []),
+            ...(me.canGallery ? ['galerie : consulter les photos'] : []),
+            ...(me.isBureau ? ['trésorerie : comptes, opérations, virements, sauvegarde dans le Drive'] : []),
+          ],
+        },
         date_du_jour: today(),
         taches: {
           statuts: TASK_STATUS,
@@ -251,6 +285,8 @@ function buildServer({ token, me }) {
           membres: data.members.map((m) => m.fullName),
         },
       };
+      result.commandes = { statuts: ORDER_STATUS };
+      result.notes_de_frais = { statuts: EXPENSE_STATUS };
       if (me.canSponsoring) {
         const [tiers, team] = await Promise.all([call('GET', '/sponsoring/tiers'), call('GET', '/sponsoring/team')]);
         result.sponsoring = {
@@ -676,6 +712,10 @@ function buildServer({ token, me }) {
     })
   );
 
+  registerOrderTools(server, call, RO, RW);
+  registerExpenseTools(server, call, RO, RW, me);
+  if (me.canGallery) registerGalleryTools(server, call, RO);
+  if (me.isBureau) registerTreasuryTools(server, call, RO, RW);
   if (!me.canSponsoring) return server;
 
   /* ---------- Sponsoring (bureau et tag « Sponsoring ») ---------- */
@@ -883,8 +923,6 @@ function buildServer({ token, me }) {
     })
   );
 
-  if (me.canGallery) registerGalleryTools(server, call, RO);
-
   return server;
 }
 
@@ -1082,4 +1120,643 @@ function registerGalleryTools(server, call, RO) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView };
+
+/* ---------- Commandes (tous les membres validés) ---------- */
+
+const ORDER_STATUS = { requested: 'Demandée', pending: 'En attente', ordered: 'Commandée', delivered: 'Livrée', cancelled: 'Annulée' };
+const ORDER_OPEN = ['requested', 'pending', 'ordered'];
+
+function orderView(o, carriers) {
+  const view = {
+    id: o.id,
+    article: o.title,
+    fournisseur: o.supplier || null,
+    quantite: o.quantity,
+    montant_estime: o.estimatedAmount,
+    montant_paye: o.finalAmount,
+    pole: o.pole?.name || null,
+    pour_le: o.neededBy,
+    statut: ORDER_STATUS[o.status],
+    demandeur: o.requestedBy?.fullName || null,
+    demandee_le: String(o.createdAt).slice(0, 10),
+    peut_modifier: o.canEdit,
+  };
+  if (o.orderReference) view.numero_commande = o.orderReference;
+  if (o.trackingNumber) {
+    view.suivi = { transporteur: carriers.find((c) => c.key === o.carrier)?.label || null, numero: o.trackingNumber, lien: o.trackingUrl };
+  }
+  if (o.expectedDelivery) view.livraison_prevue = o.expectedDelivery;
+  if (o.deliveredAt) view.livree_le = String(o.deliveredAt).slice(0, 10);
+  return view;
+}
+
+function registerOrderTools(server, call, RO, RW) {
+  const load = () => call('GET', '/commandes');
+  const statusKey = z.enum(['requested', 'pending', 'ordered', 'delivered', 'cancelled']);
+  const statusHelp = 'requested = Demandée, pending = En attente, ordered = Commandée, delivered = Livrée, cancelled = Annulée';
+  const requestFields = {
+    fournisseur: z.string().max(150).nullable().optional(),
+    lien: z.string().max(2000).nullable().optional().describe('Page produit ou panier (https://…)'),
+    quantite: z.number().int().min(1).max(100000).optional(),
+    montant_estime: z.number().min(0).max(100000000).nullable().optional().describe('Montant TTC estimé en euros'),
+    pole: z.string().nullable().optional().describe('Pôle concerné (voir pericles_reference)'),
+    pour_le: dateSchema.nullable().optional().describe('Date à laquelle il faut l’avoir, AAAA-MM-JJ'),
+    details: z.string().max(5000).nullable().optional().describe('Pourquoi, références exactes, alternatives'),
+  };
+  async function requestBody(args, poles) {
+    const body = {};
+    if (args.article !== undefined) body.title = args.article;
+    if (args.fournisseur !== undefined) body.supplier = args.fournisseur;
+    if (args.lien !== undefined) body.url = args.lien;
+    if (args.quantite !== undefined) body.quantity = args.quantite;
+    if (args.montant_estime !== undefined) body.estimatedAmount = args.montant_estime;
+    if (args.pole !== undefined) body.poleId = args.pole === null ? null : findByName(poles, args.pole, 'Pôle').id;
+    if (args.pour_le !== undefined) body.neededBy = args.pour_le;
+    if (args.details !== undefined) body.details = args.details;
+    return body;
+  }
+
+  server.registerTool(
+    'commandes_lister',
+    {
+      title: 'Lister les commandes',
+      description: 'Liste les demandes de commande (les plus récentes d’abord). Par défaut : celles en cours (demandées, en attente ou commandées).',
+      inputSchema: {
+        statut: z.enum(['en_cours', 'toutes', 'requested', 'pending', 'ordered', 'delivered', 'cancelled']).optional().describe(`en_cours (défaut), toutes, ou ${statusHelp}`),
+        mes_demandes: z.boolean().optional().describe('Seulement les demandes du membre connecté'),
+        pole: z.string().optional(),
+        recherche: z.string().optional().describe('Texte cherché dans l’article, le fournisseur, les détails et le n° de commande'),
+        limite: z.number().int().min(1).max(200).optional().describe('50 par défaut'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ statut = 'en_cours', mes_demandes, pole, recherche, limite = 50 }) => {
+      const [{ orders, poles, carriers }, me] = await Promise.all([load(), mes_demandes ? call('GET', '/auth/me') : null]);
+      let list = orders;
+      if (statut === 'en_cours') list = list.filter((o) => ORDER_OPEN.includes(o.status));
+      else if (statut !== 'toutes') list = list.filter((o) => o.status === statut);
+      if (mes_demandes) list = list.filter((o) => o.requestedBy?.id === me.user.id);
+      if (pole) list = list.filter((o) => o.pole?.id === findByName(poles, pole, 'Pôle').id);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((o) => norm(`${o.title} ${o.supplier} ${o.details} ${o.orderReference}`).includes(q));
+      }
+      return { total: list.length, commandes: list.slice(0, limite).map((o) => orderView(o, carriers)) };
+    })
+  );
+
+  server.registerTool(
+    'commande_details',
+    {
+      title: 'Détails d’une commande',
+      description: 'Détails, lien produit et historique (changements de statut, messages) d’une commande.',
+      inputSchema: { id: z.number().int().positive() },
+      annotations: RO,
+    },
+    handler(async ({ id }) => {
+      const { orders, carriers } = await load();
+      const o = orders.find((x) => x.id === id);
+      if (!o) throw new ToolError(`Commande ${id} introuvable`);
+      return {
+        ...orderView(o, carriers),
+        lien: o.url || null,
+        details: o.details || null,
+        historique: o.events.map((e) => ({
+          date: e.date,
+          auteur: e.author,
+          evenement: { created: 'demande', status: `statut : ${ORDER_STATUS[e.status]}`, tracking: 'suivi du colis renseigné', expense: 'dépense enregistrée en trésorerie', edited: 'demande modifiée', comment: 'message' }[e.kind] || e.kind,
+          ...(e.note ? { message: e.note } : {}),
+        })),
+      };
+    })
+  );
+
+  server.registerTool(
+    'commande_creer',
+    {
+      title: 'Demander une commande',
+      description: 'Envoie une demande de commande au nom du membre connecté (statut « Demandée ») ; le bureau est prévenu par mail.',
+      inputSchema: { article: z.string().min(1).max(200).describe('Ex : « 20 roulements 6205-2RS »'), ...requestFields },
+      annotations: RW,
+    },
+    handler(async (args) => {
+      const { poles, carriers } = await load();
+      const { order } = await call('POST', '/commandes', await requestBody(args, poles));
+      return { creee: orderView(order, carriers) };
+    })
+  );
+
+  server.registerTool(
+    'commande_modifier',
+    {
+      title: 'Mettre à jour une commande',
+      description:
+        'Change le statut d’une commande, son n° de commande, le transporteur et le n° de suivi du colis, la livraison prévue, le montant payé, ' +
+        'ou corrige la demande. Réservé au demandeur et au bureau. « message » est joint au changement et envoyé au demandeur par mail.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        statut: statusKey.optional().describe(statusHelp),
+        numero_commande: z.string().max(100).nullable().optional(),
+        transporteur: z.enum(['laposte', 'chronopost', 'dhl', 'ups', 'fedex', 'dpd', 'gls', 'mondialrelay', 'other']).nullable().optional(),
+        numero_suivi: z.string().max(300).nullable().optional().describe('Numéro (ou lien) de suivi du colis'),
+        livraison_prevue: dateSchema.nullable().optional(),
+        montant_paye: z.number().min(0).max(100000000).nullable().optional(),
+        message: z.string().max(1000).optional(),
+        article: z.string().min(1).max(200).optional(),
+        ...requestFields,
+      },
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async ({ id, ...args }) => {
+      const { orders, poles, carriers } = await load();
+      const current = orders.find((o) => o.id === id);
+      if (!current) throw new ToolError(`Commande ${id} introuvable`);
+      if (!current.canEdit) throw new ToolError(`Seuls le demandeur (${current.requestedBy?.fullName || 'inconnu'}) et le bureau peuvent modifier cette commande`);
+      const body = await requestBody(args, poles);
+      if (args.statut !== undefined) body.status = args.statut;
+      if (args.numero_commande !== undefined) body.orderReference = args.numero_commande;
+      if (args.transporteur !== undefined) body.carrier = args.transporteur;
+      if (args.numero_suivi !== undefined) body.trackingNumber = args.numero_suivi;
+      if (args.livraison_prevue !== undefined) body.expectedDelivery = args.livraison_prevue;
+      if (args.montant_paye !== undefined) body.finalAmount = args.montant_paye;
+      if (args.message !== undefined) body.note = args.message;
+      if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
+      const { order } = await call('PATCH', `/commandes/${id}`, body);
+      return { modifiee: orderView(order, carriers) };
+    })
+  );
+}
+
+/* ---------- Notes de frais (membres : les leurs ; bureau : toutes) ---------- */
+
+const EXPENSE_STATUS = {
+  submitted: 'Soumise',
+  reviewing: 'En vérification',
+  needs_info: 'À compléter',
+  approved: 'Validée',
+  paid: 'Remboursée',
+  rejected: 'Refusée',
+};
+const EXPENSE_OPEN = ['submitted', 'reviewing', 'needs_info', 'approved'];
+
+// Vue d'une note pour l'assistant : jamais l'IBAN complet (l'API ne le donne qu'au bureau, et jamais à un assistant)
+function expenseView(r, { bureau = false } = {}) {
+  const view = {
+    id: r.id,
+    reference: r.reference,
+    objet: r.title,
+    montant: r.amount,
+    date_depense: r.expenseDate,
+    statut: EXPENSE_STATUS[r.status],
+    deposee_le: String(r.createdAt).slice(0, 10),
+    pole: r.pole?.name || null,
+    justificatifs: r.files.length,
+  };
+  if (r.statusMessage) view.dernier_message_du_bureau = r.statusMessage;
+  if (bureau) {
+    view.demandeur = r.submitter.name;
+    view.mail = r.submitter.email;
+    if (r.submitter.isExternal) view.externe = true;
+    view.iban = r.iban ? `${r.iban} (masqué)` : null;
+    view.rembourse_en_tresorerie = Boolean(r.treasuryOperationId);
+  }
+  return view;
+}
+
+function registerExpenseTools(server, call, RO, RW, me) {
+  const loadMine = async () => (await call('GET', '/notes-de-frais/mes-notes')).reports;
+  const loadAll = async () => (await call('GET', '/notes-de-frais')).reports;
+  // Note désignée par son id ou sa référence (NDF-2026-0004), parmi celles que le membre peut voir
+  async function findReport(ref) {
+    const list = me.isBureau ? await loadAll() : await loadMine();
+    const key = String(ref).trim().toUpperCase();
+    const r = list.find((x) => x.id === Number(ref) || x.reference.toUpperCase() === key);
+    if (!r) throw new ToolError(`Note de frais « ${ref} » introuvable${me.isBureau ? '' : ' parmi les tiennes'}`);
+    return r;
+  }
+  const ref = z.union([z.number().int().positive(), z.string().min(1).max(30)]).describe('Id ou référence (ex : NDF-2026-0004)');
+
+  server.registerTool(
+    'notes_de_frais_lister',
+    {
+      title: me.isBureau ? 'Lister les notes de frais' : 'Lister mes notes de frais',
+      description: me.isBureau
+        ? 'Notes de frais de tous les demandeurs (membres et externes), les plus récentes d’abord. Par défaut : celles en cours.'
+        : 'Notes de frais du membre connecté, les plus récentes d’abord. Par défaut : celles en cours.',
+      inputSchema: {
+        statut: z.enum(['en_cours', 'toutes', ...Object.keys(EXPENSE_STATUS)]).optional()
+          .describe('en_cours (défaut), toutes, ou submitted, reviewing, needs_info, approved, paid, rejected'),
+        ...(me.isBureau ? { mes_notes: z.boolean().optional().describe('Seulement les notes du membre connecté') } : {}),
+        recherche: z.string().optional().describe('Texte cherché dans la référence, l’objet' + (me.isBureau ? ', le demandeur' : '')),
+        limite: z.number().int().min(1).max(200).optional(),
+      },
+      annotations: RO,
+    },
+    handler(async ({ statut = 'en_cours', mes_notes, recherche, limite = 50 }) => {
+      const bureauView = me.isBureau && !mes_notes;
+      let list = bureauView ? await loadAll() : await loadMine();
+      if (statut === 'en_cours') list = list.filter((r) => EXPENSE_OPEN.includes(r.status));
+      else if (statut !== 'toutes') list = list.filter((r) => r.status === statut);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((r) => norm(`${r.reference} ${r.title} ${bureauView ? `${r.submitter.name} ${r.submitter.email}` : ''}`).includes(q));
+      }
+      const total = Math.round(list.reduce((s, r) => s + r.amount * 100, 0)) / 100;
+      return { total: list.length, montant_total: total, notes: list.slice(0, limite).map((r) => expenseView(r, { bureau: bureauView })) };
+    })
+  );
+
+  server.registerTool(
+    'note_de_frais_details',
+    {
+      title: 'Détails d’une note de frais',
+      description: 'Détails, justificatifs (noms) et historique d’une note de frais' + (me.isBureau ? ' (notes internes du bureau comprises).' : ' du membre connecté.'),
+      inputSchema: { note: ref },
+      annotations: RO,
+    },
+    handler(async ({ note }) => {
+      const found = await findReport(note);
+      const { report: r } = await call('GET', `/notes-de-frais/${found.id}`);
+      return {
+        ...expenseView(r, { bureau: me.isBureau }),
+        details: r.description || null,
+        titulaire_du_compte: r.ibanHolder || null,
+        fichiers: r.files.map((f) => f.name + (f.archivedAt ? ' (archivé dans le Drive du bureau)' : '')),
+        historique: r.events.map((e) => ({
+          date: e.date,
+          par: e.author,
+          evenement: e.kind === 'status' ? `statut : ${EXPENSE_STATUS[e.status]}` : e.kind,
+          ...(e.note ? { message: e.note } : {}),
+          ...(e.internal ? { interne_au_bureau: true } : {}),
+        })),
+        lien: `${PUBLIC_URL}/notes-de-frais?note=${r.id}`,
+      };
+    })
+  );
+
+  server.registerTool(
+    'note_de_frais_completer',
+    {
+      title: 'Répondre au bureau (note à compléter)',
+      description:
+        'Pour le demandeur d’une note « À compléter » : envoie sa réponse au bureau (message). La note repart en « Soumise ». ' +
+        `Un justificatif manquant s’ajoute dans Périclès (${PUBLIC_URL}/notes-de-frais).`,
+      inputSchema: { note: ref, message: z.string().min(1).max(1000) },
+      annotations: RW,
+    },
+    handler(async ({ note, message }) => {
+      const mine = await loadMine();
+      const key = String(note).trim().toUpperCase();
+      const r = mine.find((x) => x.id === Number(note) || x.reference.toUpperCase() === key);
+      if (!r) throw new ToolError(`Note de frais « ${note} » introuvable parmi tes notes : seul le demandeur peut la compléter`);
+      if (r.status !== 'needs_info') throw new ToolError(`La note ${r.reference} est « ${EXPENSE_STATUS[r.status]} » : elle n’attend pas de complément`);
+      const { report } = await call('POST', `/notes-de-frais/${r.id}/completer`, { message });
+      return { completee: expenseView(report) };
+    })
+  );
+
+  if (!me.isBureau) return;
+
+  server.registerTool(
+    'note_de_frais_statut',
+    {
+      title: 'Traiter une note de frais (bureau)',
+      description:
+        'Change le statut d’une note de frais et/ou écrit au demandeur (mail envoyé), ou ajoute une note interne au bureau. ' +
+        '« À compléter » et « Refusée » exigent un message. Le remboursement en trésorerie s’enregistre ensuite avec tresorerie_ajouter.',
+      inputSchema: {
+        note: ref,
+        statut: z.enum(Object.keys(EXPENSE_STATUS)).optional().describe('submitted, reviewing, needs_info, approved, paid, rejected'),
+        message: z.string().max(1000).optional().describe('Envoyé au demandeur par mail'),
+        note_interne: z.string().max(1000).optional().describe('Visible par le bureau seulement'),
+      },
+      annotations: RW,
+    },
+    handler(async ({ note, statut, message, note_interne }) => {
+      const r = await findReport(note);
+      const body = {};
+      if (statut !== undefined) body.status = statut;
+      if (message) body.message = message;
+      if (note_interne) body.internalNote = note_interne;
+      if (Object.keys(body).length === 0) throw new ToolError('Rien à changer');
+      const { report } = await call('PATCH', `/notes-de-frais/${r.id}`, body);
+      return { modifiee: expenseView(report, { bureau: true }), mail_au_demandeur: Boolean(message || (statut && statut !== r.status)) };
+    })
+  );
+}
+
+/* ---------- Trésorerie (bureau seulement) ---------- */
+
+const signedEuro = (n) => Math.round(n * 100) / 100;
+
+// Vue d'une opération pour l'assistant ; ref : { accounts, categories, poles, sponsors } par id
+function operationView(o, ref) {
+  return {
+    id: o.id,
+    date: o.date,
+    libelle: o.label,
+    montant: o.amount,
+    sens: o.amount > 0 ? 'entrée' : 'sortie',
+    compte: ref.accounts.get(o.accountId)?.name || null,
+    categorie: ref.categories.get(o.categoryId)?.name || null,
+    pole: ref.poles.get(o.poleId)?.name || null,
+    partenaire: ref.sponsors.get(o.sponsorId)?.name || null,
+    pointee: o.reconciled,
+    ...(o.transferGroup ? { virement_entre_comptes: true } : {}),
+    ...(o.notes ? { notes: o.notes } : {}),
+  };
+}
+
+const byIdMap = (list) => new Map(list.map((x) => [x.id, x]));
+const refMaps = (data) => ({
+  accounts: byIdMap(data.accounts),
+  categories: byIdMap(data.categories),
+  poles: byIdMap(data.poles),
+  sponsors: byIdMap(data.sponsors),
+});
+
+// Compte désigné par id ou nom ; facultatif s'il n'y a qu'un compte actif
+function findAccount(accounts, ref, { required = true } = {}) {
+  const active = accounts.filter((a) => !a.archived);
+  if (ref === undefined || ref === null || ref === '') {
+    if (!required) return null;
+    if (active.length === 1) return active[0];
+    throw new ToolError(
+      active.length ? `Précise le compte : ${active.map((a) => a.name).join(', ')}` : 'Aucun compte : le bureau doit d’abord créer un compte dans Périclès (Trésorerie › Comptes)'
+    );
+  }
+  if (typeof ref === 'number' || /^\d+$/.test(String(ref).trim())) {
+    const a = accounts.find((x) => x.id === Number(ref));
+    if (a) return a;
+  }
+  return findByName(accounts, String(ref), 'Compte');
+}
+
+// Rattachements (catégorie, pôle, partenaire) par nom → ids ; null retire, undefined ne change rien
+function linkIds(args, data) {
+  const out = {};
+  const link = (key, list, label, field) => {
+    if (args[key] === undefined) return;
+    out[field] = args[key] === null || args[key] === '' ? null : findByName(list, args[key], label).id;
+  };
+  link('categorie', data.categories, 'Catégorie', 'categoryId');
+  link('pole', data.poles, 'Pôle', 'poleId');
+  link('partenaire', data.sponsors, 'Partenaire', 'sponsorId');
+  return out;
+}
+
+function registerTreasuryTools(server, call, RO, RW) {
+  const load = () => call('GET', '/tresorerie');
+  const linkFields = {
+    categorie: z.string().nullable().optional().describe('Nom de la catégorie (voir tresorerie_etat), null pour la retirer'),
+    pole: z.string().nullable().optional().describe('Pôle concerné, null pour le retirer'),
+    partenaire: z.string().nullable().optional().describe('Partenaire du suivi sponsoring (ex : virement d’un sponsor), null pour le retirer'),
+    pointee: z.boolean().optional().describe('true si l’opération apparaît déjà sur le relevé bancaire'),
+    notes: z.string().max(2000).nullable().optional(),
+  };
+
+  server.registerTool(
+    'tresorerie_etat',
+    {
+      title: 'État de la trésorerie',
+      description:
+        'Soldes des comptes bancaires de l’asso (solde selon Périclès et solde pointé, à comparer au relevé), total, ' +
+        'entrées et sorties de la saison par catégorie, et listes des catégories, pôles et partenaires utilisables.',
+      inputSchema: {},
+      annotations: RO,
+    },
+    handler(async () => {
+      const [data, backup] = await Promise.all([load(), call('GET', '/tresorerie/export').catch(() => null)]);
+      const ref = refMaps(data);
+      const active = data.accounts.filter((a) => !a.archived);
+      const season = data.operations.filter((o) => o.date >= data.season.start && o.date <= data.season.end && !o.transferGroup);
+      const byCategory = new Map();
+      for (const o of season) {
+        const name = ref.categories.get(o.categoryId)?.name || 'Sans catégorie';
+        const row = byCategory.get(name) || { categorie: name, entrees: 0, sorties: 0 };
+        if (o.amount > 0) row.entrees = signedEuro(row.entrees + o.amount);
+        else row.sorties = signedEuro(row.sorties - o.amount);
+        byCategory.set(name, row);
+      }
+      const sum = (list, f) => signedEuro(list.reduce((s, x) => s + f(x), 0));
+      return {
+        date_du_jour: new Date().toISOString().slice(0, 10),
+        comptes: data.accounts.map((a) => ({
+          id: a.id,
+          nom: a.name,
+          banque: a.bank || null,
+          solde: a.balance,
+          solde_pointe: a.reconciledBalance,
+          operations_non_pointees: a.unreconciledCount,
+          derniere_operation: a.lastOperationDate,
+          solde_de_depart: { montant: a.openingBalance, au: a.openingDate },
+          ...(a.archived ? { archive: true } : {}),
+        })),
+        total: { solde: sum(active, (a) => a.balance), solde_pointe: sum(active, (a) => a.reconciledBalance) },
+        saison: {
+          periode: `${data.season.start} → ${data.season.end}`,
+          entrees: sum(season.filter((o) => o.amount > 0), (o) => o.amount),
+          sorties: sum(season.filter((o) => o.amount < 0), (o) => -o.amount),
+          par_categorie: [...byCategory.values()].sort((a, b) => b.entrees + b.sorties - (a.entrees + a.sorties)),
+        },
+        categories: data.categories.map((c) => ({ nom: c.name, type: { in: 'entrées', out: 'sorties', both: 'entrées et sorties' }[c.kind] })),
+        poles: data.poles.map((p) => p.name),
+        partenaires: data.sponsors.map((s) => s.name),
+        sauvegarde_drive: backup?.enabled
+          ? {
+              derniere_reussie: backup.lastSuccessAt,
+              fichier_tresorerie: backup.treasuryUrl,
+              fichier_notes_de_frais: backup.expensesUrl,
+              ...(backup.last?.status === 'error' ? { dernier_essai_en_echec: backup.last.error } : {}),
+            }
+          : 'non configurée',
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_sauvegarder',
+    {
+      title: 'Sauvegarder la trésorerie dans le Drive',
+      description:
+        'Lance tout de suite la sauvegarde quotidienne : Google Sheets de la trésorerie et des notes de frais (sans IBAN) et copie des nouveaux ' +
+        'justificatifs dans le Drive du bureau (Bureau › Trésorerie › S27).',
+      inputSchema: {},
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async () => {
+      const { export: e } = await call('POST', '/tresorerie/export');
+      return {
+        sauvegarde: 'faite',
+        operations: e.last?.operationCount,
+        notes_de_frais: e.last?.reportCount,
+        justificatifs_copies: e.last?.receiptsUploaded,
+        fichier_tresorerie: e.treasuryUrl,
+        fichier_notes_de_frais: e.expensesUrl,
+        ...(e.last?.warning ? { attention: e.last.warning } : {}),
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_operations',
+    {
+      title: 'Opérations de trésorerie',
+      description: 'Liste les opérations (les plus récentes d’abord), avec filtres facultatifs. Montant positif = entrée, négatif = sortie.',
+      inputSchema: {
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        categorie: z.string().optional().describe('Nom de la catégorie, ou « aucune » pour les opérations sans catégorie'),
+        pole: z.string().optional(),
+        partenaire: z.string().optional(),
+        sens: z.enum(['entree', 'sortie']).optional(),
+        pointee: z.boolean().optional().describe('false : seulement les opérations pas encore vues sur le relevé'),
+        du: dateSchema.optional().describe('Date de début AAAA-MM-JJ (incluse)'),
+        au: dateSchema.optional().describe('Date de fin AAAA-MM-JJ (incluse)'),
+        recherche: z.string().optional().describe('Texte cherché dans le libellé et les notes'),
+        limite: z.number().int().min(1).max(300).optional().describe('Nombre maximum d’opérations (50 par défaut)'),
+      },
+      annotations: RO,
+    },
+    handler(async ({ compte, categorie, pole, partenaire, sens, pointee, du, au, recherche, limite = 50 }) => {
+      const data = await load();
+      const ref = refMaps(data);
+      let list = data.operations;
+      if (compte !== undefined) {
+        const a = findAccount(data.accounts, compte);
+        list = list.filter((o) => o.accountId === a.id);
+      }
+      if (categorie !== undefined) {
+        const id = ['aucune', 'sans categorie', 'sans catégorie'].includes(norm(categorie)) ? null : findByName(data.categories, categorie, 'Catégorie').id;
+        list = list.filter((o) => o.categoryId === id);
+      }
+      if (pole) list = list.filter((o) => o.poleId === findByName(data.poles, pole, 'Pôle').id);
+      if (partenaire) list = list.filter((o) => o.sponsorId === findByName(data.sponsors, partenaire, 'Partenaire').id);
+      if (sens) list = list.filter((o) => (sens === 'entree' ? o.amount > 0 : o.amount < 0));
+      if (pointee !== undefined) list = list.filter((o) => o.reconciled === pointee);
+      if (du) list = list.filter((o) => o.date >= du);
+      if (au) list = list.filter((o) => o.date <= au);
+      if (recherche) {
+        const q = norm(recherche);
+        list = list.filter((o) => norm(`${o.label} ${o.notes}`).includes(q));
+      }
+      return {
+        total: list.length,
+        somme: signedEuro(list.reduce((s, o) => s + o.amount, 0)),
+        operations: list.slice(0, limite).map((o) => operationView(o, ref)),
+      };
+    })
+  );
+
+  const amountFields = {
+    sens: z.enum(['entree', 'sortie']).describe('entree = argent reçu, sortie = dépense'),
+    montant: z.number().positive().max(100000000).describe('Montant en euros, positif (le sens est donné par « sens »)'),
+  };
+
+  server.registerTool(
+    'tresorerie_ajouter',
+    {
+      title: 'Ajouter une opération',
+      description:
+        'Enregistre une entrée ou une sortie d’argent sur un compte. Le compte peut être omis s’il n’y en a qu’un. ' +
+        'Confirme d’abord le montant, le sens, la date et le compte avec le membre.',
+      inputSchema: {
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        date: dateSchema.optional().describe('Date de l’opération AAAA-MM-JJ (aujourd’hui par défaut)'),
+        libelle: z.string().min(1).max(300).describe('Ex : « Virement Safran – sponsoring S27 », « Achat roulements SKF »'),
+        ...amountFields,
+        ...linkFields,
+      },
+      annotations: RW,
+    },
+    handler(async (args) => {
+      const data = await load();
+      const account = findAccount(data.accounts, args.compte);
+      const body = {
+        accountId: account.id,
+        date: args.date || new Date().toISOString().slice(0, 10),
+        label: args.libelle,
+        amount: args.sens === 'sortie' ? -args.montant : args.montant,
+        reconciled: Boolean(args.pointee),
+        notes: args.notes ?? null,
+        ...linkIds(args, data),
+      };
+      const { operation, account: after } = await call('POST', '/tresorerie/operations', body);
+      return { ajoutee: operationView(operation, refMaps(data)), nouveau_solde: { compte: after.name, solde: after.balance } };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_modifier',
+    {
+      title: 'Modifier une opération',
+      description:
+        'Modifie une opération (seuls les champs fournis changent) : la pointer après l’avoir vue sur le relevé, corriger un montant, ' +
+        'changer sa catégorie… Pour un virement entre comptes, date, libellé et montant sont appliqués aux deux côtés.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        compte: z.union([z.number().int().positive(), z.string()]).optional().describe('Id ou nom du compte'),
+        date: dateSchema.optional(),
+        libelle: z.string().min(1).max(300).optional(),
+        sens: amountFields.sens.optional(),
+        montant: amountFields.montant.optional(),
+        ...linkFields,
+      },
+      annotations: { ...RW, idempotentHint: true },
+    },
+    handler(async ({ id, ...args }) => {
+      const data = await load();
+      const current = data.operations.find((o) => o.id === id);
+      if (!current) throw new ToolError(`Opération ${id} introuvable`);
+      const body = { ...linkIds(args, data) };
+      if (args.compte !== undefined) body.accountId = findAccount(data.accounts, args.compte).id;
+      if (args.date !== undefined) body.date = args.date;
+      if (args.libelle !== undefined) body.label = args.libelle;
+      if (args.montant !== undefined || args.sens !== undefined) {
+        const montant = args.montant ?? Math.abs(current.amount);
+        const sens = args.sens ?? (current.amount > 0 ? 'entree' : 'sortie');
+        body.amount = sens === 'sortie' ? -montant : montant;
+      }
+      if (args.pointee !== undefined) body.reconciled = args.pointee;
+      if (args.notes !== undefined) body.notes = args.notes;
+      if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
+      const { operation, accounts } = await call('PATCH', `/tresorerie/operations/${id}`, body);
+      return {
+        modifiee: operationView(operation, refMaps(data)),
+        soldes: accounts.map((a) => ({ compte: a.name, solde: a.balance, solde_pointe: a.reconciledBalance })),
+      };
+    })
+  );
+
+  server.registerTool(
+    'tresorerie_virement',
+    {
+      title: 'Virement entre comptes',
+      description: 'Enregistre un virement d’un compte de l’asso vers un autre (ex : compte courant → livret) : une sortie et une entrée liées.',
+      inputSchema: {
+        de: z.union([z.number().int().positive(), z.string()]).describe('Compte débité (id ou nom)'),
+        vers: z.union([z.number().int().positive(), z.string()]).describe('Compte crédité (id ou nom)'),
+        montant: amountFields.montant,
+        date: dateSchema.optional().describe('AAAA-MM-JJ (aujourd’hui par défaut)'),
+        libelle: z.string().min(1).max(300).optional(),
+        notes: z.string().max(2000).optional(),
+      },
+      annotations: RW,
+    },
+    handler(async ({ de, vers, montant, date, libelle, notes }) => {
+      const data = await load();
+      const from = findAccount(data.accounts, de);
+      const to = findAccount(data.accounts, vers);
+      const { accounts } = await call('POST', '/tresorerie/virements', {
+        fromAccountId: from.id,
+        toAccountId: to.id,
+        amount: montant,
+        date: date || new Date().toISOString().slice(0, 10),
+        label: libelle,
+        notes,
+      });
+      return { virement: `${montant} € : ${from.name} → ${to.name}`, soldes: accounts.map((a) => ({ compte: a.name, solde: a.balance })) };
+    })
+  );
+}
+
+module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView, expenseView };

@@ -176,6 +176,8 @@ router.get('/me', authenticateToken, async (req, res) => {
     taskReminders: req.user.notify_task_reminders !== false,
     weeklyDigest: req.user.notify_weekly_digest !== false,
     taskAssigned: req.user.notify_task_assigned !== false,
+    orders: req.user.notify_orders !== false,
+    expenses: req.user.notify_expenses !== false,
   };
   const permissions = {
     canViewDirectory: req.user.is_bureau || req.user.status !== 'prospect',
@@ -199,6 +201,12 @@ router.get('/me', authenticateToken, async (req, res) => {
     permissions.askArece = getAskAreceAccess(req.user);
     const { rows } = await query("SELECT COUNT(*)::int AS count FROM users WHERE status = 'prospect'");
     permissions.pendingProspects = rows[0].count;
+    // Demandes de commande pas encore traitées (badge « Commandes » du menu)
+    const orders = await query("SELECT COUNT(*)::int AS count FROM purchase_orders WHERE status = 'requested'");
+    permissions.newOrders = orders.rows[0].count;
+    // Notes de frais déposées ou complétées, pas encore prises en main (badge « Notes de frais »)
+    const expenses = await query("SELECT COUNT(*)::int AS count FROM expense_reports WHERE status = 'submitted'");
+    permissions.newExpenses = expenses.rows[0].count;
   } else {
     delete user.level;
   }
@@ -227,8 +235,14 @@ router.put('/email', authenticateToken, loginLimit, async (req, res) => {
   }
 });
 
-// PUT /api/auth/notifications { taskReminders?, weeklyDigest?, taskAssigned? } — préférences de notification par mail
-const NOTIFICATION_COLUMNS = { taskReminders: 'notify_task_reminders', weeklyDigest: 'notify_weekly_digest', taskAssigned: 'notify_task_assigned' };
+// PUT /api/auth/notifications { taskReminders?, weeklyDigest?, taskAssigned?, orders? } — préférences de notification par mail
+const NOTIFICATION_COLUMNS = {
+  taskReminders: 'notify_task_reminders',
+  weeklyDigest: 'notify_weekly_digest',
+  taskAssigned: 'notify_task_assigned',
+  orders: 'notify_orders',
+  expenses: 'notify_expenses',
+};
 router.put('/notifications', authenticateToken, async (req, res) => {
   const body = req.body || {};
   const keys = Object.keys(NOTIFICATION_COLUMNS).filter((k) => body[k] !== undefined);

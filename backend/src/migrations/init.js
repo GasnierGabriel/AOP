@@ -535,6 +535,216 @@ CREATE TABLE IF NOT EXISTS task_dependencies (
   CHECK (task_id <> depends_on_id)
 );
 CREATE INDEX IF NOT EXISTS task_dependencies_depends_on_idx ON task_dependencies (depends_on_id);
+
+-- Trésorerie (bureau seulement) : comptes bancaires, catégories, opérations saisies à la main ou par l'assistant IA
+CREATE TABLE IF NOT EXISTS treasury_accounts (
+  id               SERIAL PRIMARY KEY,
+  name             VARCHAR(100) NOT NULL,
+  bank             VARCHAR(100),
+  opening_balance  NUMERIC(12,2) NOT NULL DEFAULT 0,   -- solde au début de la date de départ
+  opening_date     DATE NOT NULL DEFAULT CURRENT_DATE,
+  archived         BOOLEAN NOT NULL DEFAULT FALSE,
+  position         INTEGER NOT NULL DEFAULT 0,
+  created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS treasury_categories (
+  id         SERIAL PRIMARY KEY,
+  name       VARCHAR(80) NOT NULL,
+  kind       VARCHAR(4) NOT NULL DEFAULT 'both' CHECK (kind IN ('in', 'out', 'both')),  -- entrées, sorties ou les deux
+  color      VARCHAR(7),
+  position   INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS treasury_categories_name_idx ON treasury_categories (LOWER(name));
+-- Catégories de départ, seulement la toute première fois (une catégorie supprimée ne revient pas)
+INSERT INTO treasury_categories (name, kind, color, position)
+SELECT v.name, v.kind, v.color, v.position
+  FROM (VALUES
+    ('Sponsoring', 'in', '#2fa35a', 1),
+    ('Cotisations', 'in', '#4f8cff', 2),
+    ('Subventions', 'in', '#7a5cff', 3),
+    ('Dons', 'in', '#19a7a0', 4),
+    ('Événements', 'both', '#d4a017', 5),
+    ('Pièces et matériel', 'out', '#e8590c', 6),
+    ('Outillage', 'out', '#b54708', 7),
+    ('Compétitions', 'out', '#e03131', 8),
+    ('Déplacements', 'out', '#c2255c', 9),
+    ('Communication', 'out', '#9c36b5', 10),
+    ('Logiciels et abonnements', 'out', '#5f3dc4', 11),
+    ('Frais bancaires', 'out', '#868e96', 12),
+    ('Divers', 'both', '#99aab5', 13)
+  ) AS v(name, kind, color, position)
+ WHERE NOT EXISTS (SELECT 1 FROM treasury_categories);
+
+CREATE TABLE IF NOT EXISTS treasury_operations (
+  id             SERIAL PRIMARY KEY,
+  account_id     INTEGER NOT NULL REFERENCES treasury_accounts(id) ON DELETE RESTRICT,
+  op_date        DATE NOT NULL,
+  label          VARCHAR(300) NOT NULL,
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount <> 0),   -- positif = entrée, négatif = sortie
+  category_id    INTEGER REFERENCES treasury_categories(id) ON DELETE SET NULL,
+  pole_id        INTEGER REFERENCES task_poles(id) ON DELETE SET NULL,
+  sponsor_id     INTEGER REFERENCES sponsors(id) ON DELETE SET NULL,
+  transfer_group UUID,                  -- virement entre deux comptes : les deux opérations partagent ce code
+  reconciled     BOOLEAN NOT NULL DEFAULT FALSE,               -- pointée : vue sur le relevé bancaire
+  reconciled_at  TIMESTAMPTZ,
+  reconciled_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  notes          TEXT,
+  created_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS treasury_operations_account_idx ON treasury_operations (account_id, op_date);
+CREATE INDEX IF NOT EXISTS treasury_operations_transfer_idx ON treasury_operations (transfer_group) WHERE transfer_group IS NOT NULL;
+
+-- Journal des modifications de la trésorerie (qui a fait quoi, avant / après), jamais modifié
+CREATE TABLE IF NOT EXISTS treasury_log (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  via_mcp     BOOLEAN NOT NULL DEFAULT FALSE,
+  action      VARCHAR(40) NOT NULL,      -- operation.create, operation.update, account.create…
+  entity_id   INTEGER,
+  summary     VARCHAR(400) NOT NULL,
+  before      JSONB,
+  after       JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS treasury_log_created_idx ON treasury_log (created_at DESC);
+
+-- Commandes : demandes d'achat des membres, suivies jusqu'à la livraison (visibles par tous les membres)
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id                    SERIAL PRIMARY KEY,
+  title                 VARCHAR(200) NOT NULL,          -- article ou objet de la commande
+  supplier              VARCHAR(150),
+  url                   TEXT,                           -- page produit ou panier
+  quantity              INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  estimated_amount      NUMERIC(12,2) CHECK (estimated_amount >= 0),
+  final_amount          NUMERIC(12,2) CHECK (final_amount >= 0),   -- montant réellement payé
+  pole_id               INTEGER REFERENCES task_poles(id) ON DELETE SET NULL,
+  needed_by             DATE,
+  details               TEXT,
+  status                VARCHAR(12) NOT NULL DEFAULT 'requested'
+                          CHECK (status IN ('requested', 'pending', 'ordered', 'delivered', 'cancelled')),
+  order_reference       VARCHAR(100),
+  carrier               VARCHAR(20),
+  tracking_number       VARCHAR(300),
+  expected_delivery     DATE,
+  ordered_at            TIMESTAMPTZ,
+  delivered_at          TIMESTAMPTZ,
+  requested_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  treasury_operation_id INTEGER REFERENCES treasury_operations(id) ON DELETE SET NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS purchase_orders_status_idx ON purchase_orders (status, created_at DESC);
+
+-- Fil de chaque commande : création, changements de statut (avec un mot facultatif), suivi du colis, modifications
+CREATE TABLE IF NOT EXISTS purchase_order_events (
+  id         SERIAL PRIMARY KEY,
+  order_id   INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  via_mcp    BOOLEAN NOT NULL DEFAULT FALSE,
+  kind       VARCHAR(20) NOT NULL,     -- created, status, tracking, edited, expense
+  status     VARCHAR(12),
+  note       VARCHAR(1000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS purchase_order_events_order_idx ON purchase_order_events (order_id, created_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_orders BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Notes de frais : déposées par les membres (connectés) ou par des personnes extérieures (formulaire public, avec
+-- nom et mail) ; suivies par le bureau. L'IBAN n'est montré qu'au bureau et effacé 90 jours après remboursement ou refus.
+CREATE SEQUENCE IF NOT EXISTS expense_report_number_seq;
+CREATE TABLE IF NOT EXISTS expense_reports (
+  id                    SERIAL PRIMARY KEY,
+  reference             VARCHAR(20) NOT NULL UNIQUE,      -- NDF-2026-0042
+  tracking_token        VARCHAR(64) NOT NULL UNIQUE,      -- lien de suivi envoyé par mail
+  submitter_user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  submitter_name        VARCHAR(150) NOT NULL,
+  submitter_email       VARCHAR(254) NOT NULL,
+  is_external           BOOLEAN NOT NULL DEFAULT FALSE,
+  title                 VARCHAR(200) NOT NULL,
+  description           TEXT,
+  expense_date          DATE NOT NULL,
+  amount                NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  pole_id               INTEGER REFERENCES task_poles(id) ON DELETE SET NULL,
+  iban                  VARCHAR(34),
+  iban_holder           VARCHAR(150),
+  iban_erased_at        TIMESTAMPTZ,
+  status                VARCHAR(12) NOT NULL DEFAULT 'submitted'
+                          CHECK (status IN ('submitted', 'reviewing', 'needs_info', 'approved', 'paid', 'rejected')),
+  status_message        VARCHAR(1000),                    -- dernier message du bureau (motif de refus, pièce manquante…)
+  decided_at            TIMESTAMPTZ,                      -- remboursée ou refusée
+  submitter_ip          VARCHAR(64),
+  treasury_operation_id INTEGER REFERENCES treasury_operations(id) ON DELETE SET NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS expense_reports_status_idx ON expense_reports (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS expense_reports_submitter_idx ON expense_reports (submitter_user_id);
+
+CREATE TABLE IF NOT EXISTS expense_report_files (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id   INTEGER NOT NULL REFERENCES expense_reports(id) ON DELETE CASCADE,
+  filename    VARCHAR(200) NOT NULL,
+  mime        VARCHAR(40) NOT NULL,
+  size        INTEGER NOT NULL,
+  data        BYTEA NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS expense_report_files_report_idx ON expense_report_files (report_id);
+
+CREATE TABLE IF NOT EXISTS expense_report_events (
+  id          SERIAL PRIMARY KEY,
+  report_id   INTEGER NOT NULL REFERENCES expense_reports(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  actor_name  VARCHAR(150),             -- demandeur externe (sans compte)
+  kind        VARCHAR(20) NOT NULL,     -- submitted, status, completed, edited, expense, iban_erased
+  status      VARCHAR(12),
+  note        VARCHAR(1000),
+  internal    BOOLEAN NOT NULL DEFAULT FALSE,   -- note interne au bureau (jamais montrée au demandeur)
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS expense_report_events_report_idx ON expense_report_events (report_id, created_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_expenses BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Export quotidien de la trésorerie et des notes de frais vers le Drive du bureau (journal des exports)
+CREATE TABLE IF NOT EXISTS treasury_exports (
+  id                SERIAL PRIMARY KEY,
+  trigger           VARCHAR(10) NOT NULL DEFAULT 'auto' CHECK (trigger IN ('auto', 'manual')),
+  requested_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  export_date       DATE NOT NULL,
+  started_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at       TIMESTAMPTZ,
+  status            VARCHAR(10) NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'error')),
+  treasury_file_id  VARCHAR(200),
+  expenses_file_id  VARCHAR(200),
+  operation_count   INTEGER,
+  report_count      INTEGER,
+  receipts_uploaded INTEGER,
+  warning           TEXT,
+  error             TEXT
+);
+CREATE INDEX IF NOT EXISTS treasury_exports_recent_idx ON treasury_exports (started_at DESC);
+-- Justificatifs déjà copiés dans le Drive (une seule fois chacun), dossier Drive de chaque note
+ALTER TABLE expense_report_files ADD COLUMN IF NOT EXISTS drive_file_id VARCHAR(200);
+ALTER TABLE expense_reports ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR(200);
+-- Justificatifs retirés du serveur 90 jours après la clôture de la note, une fois leur copie vérifiée dans le Drive
+ALTER TABLE expense_report_files ALTER COLUMN data DROP NOT NULL;
+ALTER TABLE expense_report_files ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+
+-- Destinataires des mails « nouvelle commande » / « nouvelle note de frais » choisis par le bureau (vide = tout le bureau)
+CREATE TABLE IF NOT EXISTS notification_recipients (
+  topic      VARCHAR(20) NOT NULL CHECK (topic IN ('orders', 'expenses')),
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (topic, user_id)
+);
 `;
 
 // Idempotente : exécutée au démarrage de l'API, et via `npm run migrate`

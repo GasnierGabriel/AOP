@@ -123,6 +123,7 @@ router.get('/demandes/:id', async (req, res) => {
     client: oauth.describeClient(request.metadata, request.params.redirectUri),
     canSponsoring: await hasSponsoringAccess(req.user),
     canGallery: canViewGallery(req.user),
+    canTreasury: Boolean(req.user.is_bureau),
   });
 });
 
