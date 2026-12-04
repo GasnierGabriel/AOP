@@ -6,6 +6,9 @@
 const { query } = require('../db');
 const { createExporter } = require('../sponsoringExport/exporter');
 const { treasuryTabs, expenseTabs, receiptFolderName } = require('./sheets');
+const { seasonOf } = require('../treasury');
+const { parisDate: parisToday } = require('../accueil');
+const { parisParts } = require('../notifications/time');
 
 const FOLDER_ID = (process.env.TREASURY_EXPORT_FOLDER_ID || '').trim();
 const HOUR = Number(process.env.TREASURY_EXPORT_HOUR ?? 6); // heure de Paris
@@ -18,14 +21,6 @@ const RECEIPTS_FOLDER = 'Justificatifs notes de frais';
 const isEnabled = () => Boolean(FOLDER_ID) && process.env.TREASURY_EXPORT !== 'off';
 const folderUrl = (id) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
-const parisToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(now);
-const parisHour = (now = new Date()) =>
-  Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(now));
-const seasonOf = (iso) => {
-  const [y, m] = iso.split('-').map(Number);
-  const start = m >= 9 ? y : y - 1;
-  return { start: `${start}-09-01`, end: `${start + 1}-08-31`, label: `${start}-${start + 1}` };
-};
 
 const TARGETS = {
   treasury: {
@@ -242,7 +237,7 @@ async function exportStatus() {
 }
 
 async function autoExportDue(now = new Date()) {
-  if (parisHour(now) < HOUR) return false;
+  if (parisParts(now).hour < HOUR) return false;
   const { rows } = await query(
     `SELECT COUNT(*) FILTER (WHERE status = 'ok')::int AS ok,
             COUNT(*) FILTER (WHERE status = 'error' AND trigger = 'auto')::int AS failed
