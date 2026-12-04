@@ -28,7 +28,9 @@ function trackingUrl(carrier, number) {
   return c && c.url ? c.url(encodeURIComponent(n.replace(/\s+/g, ''))) : null;
 }
 
-class OrderError extends Error {}
+class OrderError extends Error {
+  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
+}
 
 const text = (value, max, label, { required = false } = {}) => {
   if (value === null || value === undefined) {

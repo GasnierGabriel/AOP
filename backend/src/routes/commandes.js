@@ -6,19 +6,11 @@ const { query, withTransaction } = require('../db');
 const { authenticateToken, requireMember } = require('../auth');
 const { avatarUrl } = require('../avatars');
 const { CARRIERS, STATUS_LABEL, parseOrder, trackingUrl, OrderError } = require('../orders');
+const { recipientsRoutes } = require('../notificationRecipients');
 const { notifyNewOrderLater, notifyOrderUpdateLater } = require('../notifications/orders');
 
 const router = express.Router();
 router.use(authenticateToken, requireMember);
-
-const wrap = (fn) => async (req, res, next) => {
-  try {
-    await fn(req, res);
-  } catch (err) {
-    if (err instanceof OrderError) return res.status(400).json({ error: err.message });
-    next(err);
-  }
-};
 
 const amount = (v) => (v === null || v === undefined ? null : Number(v));
 const canEdit = (row, user) => user.is_bureau || row.requested_by === user.id;
@@ -111,37 +103,12 @@ const parseNote = (value) => {
   return v || null;
 };
 
-
-// GET|PUT /notifications — destinataires du mail « nouvelle … » (bureau). Liste vide = tout le bureau.
-function recipientsRoutesOrders(router, topic, wrapFn) {
-  const { getRecipients, getCandidates, setRecipients, RecipientsError } = require('../notificationRecipients');
-  router.get(
-    '/notifications',
-    wrapFn(async (req, res) => {
-      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-      const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates(topic)]);
-      res.json({ recipients, candidates });
-    })
-  );
-  router.put(
-    '/notifications',
-    wrapFn(async (req, res) => {
-      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-      try {
-        res.json({ recipients: await setRecipients(topic, req.body?.userIds, req.user.id) });
-      } catch (err) {
-        if (err instanceof RecipientsError) return res.status(400).json({ error: err.message });
-        throw err;
-      }
-    })
-  );
-}
-recipientsRoutesOrders(router, 'orders', wrap);
+recipientsRoutes(router, 'orders');
 
 // GET /api/commandes — toutes les commandes (plus récentes d'abord), pôles et transporteurs
 router.get(
   '/',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const [orders, poles] = await Promise.all([
       query(`${SELECT} ORDER BY o.created_at DESC, o.id DESC`),
       query('SELECT id, name FROM task_poles ORDER BY position, name'),
@@ -152,13 +119,13 @@ router.get(
       poles: poles.rows,
       carriers: Object.entries(CARRIERS).map(([key, c]) => ({ key, label: c.label })),
     });
-  })
+  }
 );
 
 // POST /api/commandes — nouvelle demande (statut « Demandée »)
 router.post(
   '/',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const v = parseOrder(req.body);
     const note = parseNote(req.body?.note);
     const order = await withTransaction(async (client) => {
@@ -173,13 +140,13 @@ router.post(
     });
     notifyNewOrderLater(order.id, req.user);
     res.status(201).json({ order });
-  })
+  }
 );
 
 // PATCH /api/commandes/:id — demandeur ou bureau ; note : message facultatif joint au changement
 router.patch(
   '/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Commande introuvable' });
     const v = parseOrder(req.body, { partial: true });
@@ -245,13 +212,13 @@ router.patch(
     if (result.error) return res.status(result.status).json({ error: result.error });
     if (result.notify) notifyOrderUpdateLater(id, req.user, result.note);
     res.json({ order: result.order });
-  })
+  }
 );
 
 // DELETE /api/commandes/:id — bureau, ou demandeur tant que la demande est « Demandée »
 router.delete(
   '/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Commande introuvable' });
     const { rows } = await query('SELECT * FROM purchase_orders WHERE id = $1', [id]);
@@ -263,7 +230,7 @@ router.delete(
     }
     await query('DELETE FROM purchase_orders WHERE id = $1', [id]);
     res.status(204).end();
-  })
+  }
 );
 
 module.exports = router;

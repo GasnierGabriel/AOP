@@ -75,8 +75,8 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'Contenu trop volumineux' });
   }
-  console.error(err);
   const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error(err); // une erreur de saisie (400) n'est pas une panne
   res.status(status).json({ error: status >= 500 ? 'Erreur interne du serveur' : err.message });
 });
 

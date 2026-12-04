@@ -22,15 +22,6 @@ const router = express.Router();
 router.use(authenticateToken, requireBureau);
 
 // Erreurs de validation → 400 avec le message ; le reste remonte
-const wrap = (fn) => async (req, res, next) => {
-  try {
-    await fn(req, res);
-  } catch (err) {
-    if (err instanceof TreasuryError) return res.status(400).json({ error: err.message });
-    next(err);
-  }
-};
-
 const amount = (v) => centsToNumber(sqlToCents(v));
 
 const formatAccount = (r) => ({
@@ -142,7 +133,7 @@ async function checkDate(client, accountId, date) {
 // GET /api/tresorerie — comptes (soldes), catégories, opérations, pôles et partenaires pour les rattachements
 router.get(
   '/',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const [accounts, categories, operations, poles, sponsors] = await Promise.all([
       query(`${SELECT_ACCOUNTS} GROUP BY a.id ORDER BY a.archived, a.position, a.id`),
       query('SELECT * FROM treasury_categories ORDER BY position, LOWER(name)'),
@@ -159,13 +150,13 @@ router.get(
       sponsors: sponsors.rows,
       season: seasonOf(today),
     });
-  })
+  }
 );
 
 // GET /api/tresorerie/historique — dernières modifications
 router.get(
   '/historique',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limite) || 50, 1), 200);
     const { rows } = await query(
       `SELECT l.id, l.action, l.entity_id, l.summary, l.via_mcp, l.created_at, u.full_name
@@ -184,7 +175,7 @@ router.get(
         date: r.created_at,
       })),
     });
-  })
+  }
 );
 
 /* ---------- Export vers le Drive (Bureau › Trésorerie › S27) ---------- */
@@ -192,16 +183,16 @@ router.get(
 // GET /api/tresorerie/export — réglages, dernier export, liens des fichiers
 router.get(
   '/export',
-  wrap(async (req, res) => {
+  async (req, res) => {
     res.json(await treasuryExport.exportStatus());
-  })
+  }
 );
 
 // POST /api/tresorerie/export — export immédiat (en plus de l'export quotidien)
 let lastManualExport = 0;
 router.post(
   '/export',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const status = await treasuryExport.exportStatus();
     if (!status.enabled) return res.status(503).json({ error: "L'export vers le Drive n'est pas configuré sur le serveur" });
     if (status.running) return res.status(409).json({ error: 'Un export est déjà en cours' });
@@ -211,14 +202,14 @@ router.post(
     const fresh = await treasuryExport.exportStatus();
     if (result.status !== 'ok') return res.status(502).json({ error: `L'export a échoué : ${result.error}`, export: fresh });
     res.json({ export: fresh });
-  })
+  }
 );
 
 /* ---------- Opérations ---------- */
 
 router.post(
   '/operations',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const values = parseOperation(req.body);
     const op = await withTransaction(async (client) => {
       await checkLinks(client, values);
@@ -237,12 +228,12 @@ router.post(
       return created;
     });
     res.status(201).json({ operation: op, account: await loadAccount(op.accountId) });
-  })
+  }
 );
 
 router.patch(
   '/operations/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Opération introuvable' });
     const values = parseOperation(req.body, { partial: true });
@@ -323,13 +314,13 @@ router.patch(
       operations: result.transferGroup ? await loadOperations('WHERE o.transfer_group = $1', [result.transferGroup]) : [result],
       accounts: await Promise.all(accountIds.map((a) => loadAccount(a))),
     });
-  })
+  }
 );
 
 // Suppression (interface seulement : l'assistant IA ne supprime pas) ; un virement est supprimé des deux côtés
 router.delete(
   '/operations/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Opération introuvable' });
     const removed = await withTransaction(async (client) => {
@@ -343,14 +334,14 @@ router.delete(
     if (!removed) return res.status(404).json({ error: 'Opération introuvable' });
     const accountIds = [...new Set(removed.map((o) => o.accountId))];
     res.json({ removedIds: removed.map((o) => o.id), accounts: await Promise.all(accountIds.map((a) => loadAccount(a))) });
-  })
+  }
 );
 
 /* ---------- Virements entre comptes ---------- */
 
 router.post(
   '/virements',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const { fromAccountId, toAccountId, date, notes } = req.body || {};
     const from = Number(fromAccountId);
     const to = Number(toAccountId);
@@ -387,14 +378,14 @@ router.post(
       return created;
     });
     res.status(201).json({ operations: ops, accounts: await Promise.all([from, to].map((a) => loadAccount(a))) });
-  })
+  }
 );
 
 /* ---------- Comptes ---------- */
 
 router.post(
   '/comptes',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const values = parseAccount(req.body);
     const account = await withTransaction(async (client) => {
       const { rows } = await client.query(
@@ -407,12 +398,12 @@ router.post(
       return created;
     });
     res.status(201).json({ account });
-  })
+  }
 );
 
 router.patch(
   '/comptes/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     const values = parseAccount(req.body, { partial: true });
     if (Object.keys(values).length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
@@ -436,13 +427,13 @@ router.patch(
     });
     if (!account) return res.status(404).json({ error: 'Compte introuvable' });
     res.json({ account });
-  })
+  }
 );
 
 // Un compte sans opération peut être supprimé ; sinon, l'archiver
 router.delete(
   '/comptes/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     const done = await withTransaction(async (client) => {
       const before = await loadAccount(id, client);
@@ -454,7 +445,7 @@ router.delete(
     });
     if (!done) return res.status(404).json({ error: 'Compte introuvable' });
     res.status(204).end();
-  })
+  }
 );
 
 /* ---------- Catégories ---------- */
@@ -466,7 +457,7 @@ const uniqueName = (err) => {
 
 router.post(
   '/categories',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const values = parseCategory(req.body);
     const { rows } = await query(
       `INSERT INTO treasury_categories (name, kind, color, position)
@@ -474,12 +465,12 @@ router.post(
       [values.name, values.kind, values.color]
     ).catch(uniqueName);
     res.status(201).json({ category: formatCategory(rows[0]) });
-  })
+  }
 );
 
 router.patch(
   '/categories/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const values = parseCategory(req.body, { partial: true });
     const entries = Object.entries(values);
     if (entries.length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
@@ -489,13 +480,13 @@ router.patch(
     ).catch(uniqueName);
     if (!rows[0]) return res.status(404).json({ error: 'Catégorie introuvable' });
     res.json({ category: formatCategory(rows[0]) });
-  })
+  }
 );
 
 // Les opérations de la catégorie supprimée deviennent « sans catégorie »
 router.delete(
   '/categories/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const id = Number(req.params.id);
     const done = await withTransaction(async (client) => {
       const { rows } = await client.query('DELETE FROM treasury_categories WHERE id = $1 RETURNING name', [id]);
@@ -505,7 +496,7 @@ router.delete(
     });
     if (!done) return res.status(404).json({ error: 'Catégorie introuvable' });
     res.status(204).end();
-  })
+  }
 );
 
 module.exports = router;

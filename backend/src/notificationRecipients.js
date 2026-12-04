@@ -7,7 +7,9 @@ const TOPICS = {
   expenses: { prefColumn: 'notify_expenses', bureauOnly: true, label: 'note de frais déposée ou complétée' },
 };
 
-class RecipientsError extends Error {}
+class RecipientsError extends Error {
+  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
+}
 
 /** Membres choisis pour un sujet (vide = tout le bureau). */
 async function getRecipients(topic) {
@@ -79,4 +81,17 @@ async function recipientsFor(topic, { exceptUserId = null } = {}) {
   return rows;
 }
 
-module.exports = { TOPICS, RecipientsError, getRecipients, getCandidates, setRecipients, recipientsFor };
+// GET|PUT /notifications sur le routeur d'un module — destinataires du mail « nouvelle … » (bureau). Liste vide = tout le bureau.
+function recipientsRoutes(router, topic) {
+  const bureauOnly = (req, res, next) =>
+    req.user.is_bureau ? next() : res.status(403).json({ error: 'Réservé aux membres du bureau' });
+  router.get('/notifications', bureauOnly, async (req, res) => {
+    const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates(topic)]);
+    res.json({ recipients, candidates });
+  });
+  router.put('/notifications', bureauOnly, async (req, res) => {
+    res.json({ recipients: await setRecipients(topic, req.body?.userIds, req.user.id) });
+  });
+}
+
+module.exports = { TOPICS, RecipientsError, getRecipients, getCandidates, setRecipients, recipientsFor, recipientsRoutes };

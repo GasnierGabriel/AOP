@@ -5,7 +5,9 @@ const MAX_CENTS = 100_000_000_00; // 100 M€ : garde-fou contre les fautes de f
 
 const { isValidDate } = require('./validation');
 
-class TreasuryError extends Error {}
+class TreasuryError extends Error {
+  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
+}
 
 // « 1 234,56 », « -12.5 », 42 → centimes ; null si invalide
 function parseCents(value) {

@@ -20,17 +20,9 @@ const {
 } = require('../expenses');
 const { prepareReceipt } = require('../expenseFiles');
 const { notifySubmittedLater, notifyStatusLater, notifyCompletedLater } = require('../notifications/expenses');
+const { recipientsRoutes } = require('../notificationRecipients');
 
 const router = express.Router();
-
-const wrap = (fn) => async (req, res, next) => {
-  try {
-    await fn(req, res);
-  } catch (err) {
-    if (err instanceof ExpenseError) return res.status(400).json({ error: err.message });
-    next(err);
-  }
-};
 
 const limiter = (windowMinutes, limit, message, options = {}) =>
   rateLimit({
@@ -237,7 +229,7 @@ router.post(
   '/public',
   publicAttemptLimit,
   publicSubmitLimit,
-  wrap(async (req, res) => {
+  async (req, res) => {
     const body = req.body || {};
     if (body.website) return res.status(400).json({ error: 'Envoi refusé' }); // champ piège invisible : robot
     if (body.consent !== true) throw new ExpenseError('Coche la case d’accord sur l’utilisation de tes informations');
@@ -247,7 +239,7 @@ router.post(
     const { id } = await createReport(values, files, { userId: null, external: true, ip: req.ip, note });
     const { rows } = await query('SELECT reference FROM expense_reports WHERE id = $1', [id]);
     res.status(201).json({ reference: rows[0].reference, email: values.submitter_email });
-  })
+  }
 );
 
 const byToken = async (req, res) => {
@@ -264,31 +256,31 @@ const byToken = async (req, res) => {
 router.get(
   '/suivi/:token',
   trackingLimit,
-  wrap(async (req, res) => {
+  async (req, res) => {
     const found = await byToken(req, res);
     if (found) res.json({ report: found.report });
-  })
+  }
 );
 
 router.get(
   '/suivi/:token/fichiers/:fileId',
   trackingLimit,
-  wrap(async (req, res) => {
+  async (req, res) => {
     const found = await byToken(req, res);
     if (found) await sendFile(res, found.row.id, req.params.fileId);
-  })
+  }
 );
 
 router.post(
   '/suivi/:token/completer',
   completeLimit,
-  wrap(async (req, res) => {
+  async (req, res) => {
     const found = await byToken(req, res);
     if (!found) return;
     await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: found.row.submitter_user_id, actorName: found.row.submitter_name });
     const again = await loadOne('r.id = $1', [found.row.id], { view: 'owner' });
     res.json({ report: again.report });
-  })
+  }
 );
 
 /* ---------- Membres connectés ---------- */
@@ -297,37 +289,12 @@ router.use(authenticateToken, requireMember);
 
 const isOwner = (row, user) => row.submitter_user_id === user.id;
 
-
-// GET|PUT /notifications — destinataires du mail « nouvelle … » (bureau). Liste vide = tout le bureau.
-function recipientsRoutesExpenses(router, topic, wrapFn) {
-  const { getRecipients, getCandidates, setRecipients, RecipientsError } = require('../notificationRecipients');
-  router.get(
-    '/notifications',
-    wrapFn(async (req, res) => {
-      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-      const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates(topic)]);
-      res.json({ recipients, candidates });
-    })
-  );
-  router.put(
-    '/notifications',
-    wrapFn(async (req, res) => {
-      if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-      try {
-        res.json({ recipients: await setRecipients(topic, req.body?.userIds, req.user.id) });
-      } catch (err) {
-        if (err instanceof RecipientsError) return res.status(400).json({ error: err.message });
-        throw err;
-      }
-    })
-  );
-}
-recipientsRoutesExpenses(router, 'expenses', wrap);
+recipientsRoutes(router, 'expenses');
 
 // GET /api/notes-de-frais/mes-notes — notes du membre connecté
 router.get(
   '/mes-notes',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const { rows } = await query(`${SELECT} WHERE r.submitter_user_id = $1 ORDER BY r.created_at DESC`, [req.user.id]);
     const { files, events } = await children(rows.map((r) => r.id));
     const [poles] = await Promise.all([query('SELECT id, name FROM task_poles ORDER BY position, name')]);
@@ -335,14 +302,14 @@ router.get(
       reports: rows.map((r) => formatReport(r, { view: 'owner', files: files.get(r.id), events: events.get(r.id) })),
       poles: poles.rows,
     });
-  })
+  }
 );
 
 // POST /api/notes-de-frais — note d'un membre (nom et mail de son compte)
 router.post(
   '/',
   limiter(60, 20, 'Trop de notes de frais envoyées : réessaie dans une heure.', { keyGenerator: (req) => `ndf-${req.user.id}` }),
-  wrap(async (req, res) => {
+  async (req, res) => {
     const values = parseReport(req.body || {}, { external: false });
     values.submitter_name = req.user.full_name;
     values.submitter_email = req.user.email;
@@ -351,13 +318,13 @@ router.post(
     const { id } = await createReport(values, files, { userId: req.user.id, external: false, ip: req.ip, note });
     const found = await loadOne('r.id = $1', [id], { view: 'owner' });
     res.status(201).json({ report: found.report });
-  })
+  }
 );
 
 // GET /api/notes-de-frais — toutes les notes (bureau)
 router.get(
   '/',
-  wrap(async (req, res) => {
+  async (req, res) => {
     if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
     await purgeExpiredIbans();
     const [{ rows }, poles] = await Promise.all([
@@ -369,7 +336,7 @@ router.get(
       reports: rows.map((r) => formatReport(r, { view: 'bureau', files: files.get(r.id), events: events.get(r.id) })),
       poles: poles.rows,
     });
-  })
+  }
 );
 
 const loadForUser = async (req, res, { fullIban = false } = {}) => {
@@ -389,37 +356,37 @@ const loadForUser = async (req, res, { fullIban = false } = {}) => {
 // GET /api/notes-de-frais/:id — détail ; ?iban=complet : IBAN complet pour le bureau (pour faire le virement)
 router.get(
   '/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     // IBAN complet : bureau dans Périclès seulement, jamais à un assistant IA
     const found = await loadForUser(req, res, { fullIban: req.query.iban === 'complet' && !req.viaAssistant });
     if (found) res.json({ report: found.report });
-  })
+  }
 );
 
 router.get(
   '/:id/fichiers/:fileId',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const found = await loadForUser(req, res);
     if (found) await sendFile(res, found.row.id, req.params.fileId);
-  })
+  }
 );
 
 router.post(
   '/:id/completer',
-  wrap(async (req, res) => {
+  async (req, res) => {
     const found = await loadForUser(req, res);
     if (!found) return;
     if (!isOwner(found.row, req.user)) return res.status(403).json({ error: 'Seul le demandeur complète sa note de frais' });
     await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: req.user.id, actorName: null });
     const again = await loadOne('r.id = $1', [found.row.id], { view: req.user.is_bureau ? 'bureau' : 'owner' });
     res.json({ report: again.report });
-  })
+  }
 );
 
 // PATCH /api/notes-de-frais/:id — bureau : statut (+ message au demandeur), note interne, montant retenu, pôle, trésorerie
 router.patch(
   '/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
     const id = Number(req.params.id);
     const body = req.body || {};
@@ -484,18 +451,18 @@ router.patch(
     if (result.notify) notifyStatusLater(id, result.token, result.message);
     const found = await loadOne('r.id = $1', [id], { view: 'bureau' });
     res.json({ report: found.report });
-  })
+  }
 );
 
 // DELETE /api/notes-de-frais/:id — bureau (ex : envoi abusif)
 router.delete(
   '/:id',
-  wrap(async (req, res) => {
+  async (req, res) => {
     if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
     const { rowCount } = await query('DELETE FROM expense_reports WHERE id = $1', [Number(req.params.id)]);
     if (rowCount === 0) return res.status(404).json({ error: 'Note de frais introuvable' });
     res.status(204).end();
-  })
+  }
 );
 
 module.exports = router;
