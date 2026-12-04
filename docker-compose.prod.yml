@@ -41,7 +41,6 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://arece:${POSTGRES_PASSWORD}@postgres:5432/arece_db
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
       # Anciennes adresses encore servies aux assistants IA déjà connectés (ex : https://erp.arece.eu)
