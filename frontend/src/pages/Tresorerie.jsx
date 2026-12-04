@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { useUrlParams } from '../hooks';
 import BalanceChart from '../components/BalanceChart';
-import TreasuryExport from '../components/TreasuryExport';
+import { TreasuryExport } from '../components/DriveExport';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { TreasuryAccountsDialog, TreasuryCategoriesDialog, TreasuryHistoryDialog, TreasuryTransferDialog } from '../components/TreasuryDialogs';
 import {

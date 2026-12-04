@@ -5,7 +5,7 @@ import { useUrlParams } from '../hooks';
 import SponsorDialog from '../components/SponsorDialog';
 import TagPill from '../components/TagPill';
 import ColorLabelsDialog from '../components/ColorLabelsDialog';
-import SponsorExport from '../components/SponsorExport';
+import { SponsorExport } from '../components/DriveExport';
 import {
   CONTRIBUTION_LABEL,
   SPONSOR_STATUSES,
