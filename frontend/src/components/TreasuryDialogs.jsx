@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { CATEGORY_KIND_LABEL, formatMoney, parseAmountInput } from '../treasuryConfig';
 import { formatDate, timeAgo, today } from '../utils';
 import Modal from './Modal';
@@ -15,31 +16,12 @@ function parseSigned(value) {
   return negative ? -n : n;
 }
 
-function useRun() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      setBusy(false);
-      return true;
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-      return false;
-    }
-  };
-  return { busy, error, setError, run };
-}
-
 /* ---------- Virement entre deux comptes de l'asso ---------- */
 
 export function TreasuryTransferDialog({ accounts, onSaved, onClose }) {
   const active = accounts.filter((a) => !a.archived);
   const [form, setForm] = useState({ from: active[0]?.id ?? '', to: active[1]?.id ?? '', amount: '', date: today(), label: '' });
-  const { busy, error, setError, run } = useRun();
+  const { busy, error, setError, run } = useRun(true);
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
   const submit = (e) => {
@@ -119,7 +101,7 @@ const emptyAccount = () => ({ name: '', bank: '', openingBalance: '', openingDat
 
 export function TreasuryAccountsDialog({ accounts, onChanged, onClose }) {
   const [editing, setEditing] = useState(accounts.length === 0 ? emptyAccount() : null); // { id?, name, bank, openingBalance, openingDate }
-  const { busy, error, setError, run } = useRun();
+  const { busy, error, setError, run } = useRun(true);
   const confirm = useConfirm();
   const update = (field) => (e) => setEditing((prev) => ({ ...prev, [field]: e.target.value }));
 
@@ -251,7 +233,7 @@ export function TreasuryAccountsDialog({ accounts, onChanged, onClose }) {
 
 export function TreasuryCategoriesDialog({ categories, operations, onChanged, onClose }) {
   const [draft, setDraft] = useState({ name: '', kind: 'out', color: '#99aab5' });
-  const { busy, error, run } = useRun();
+  const { busy, error, run } = useRun(true);
   const confirm = useConfirm();
   const usage = (id) => operations.filter((o) => o.categoryId === id).length;
 

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { CONTRIBUTION_TYPES, SPONSOR_STATUSES, counterpartState } from '../sponsoringConfig';
 import { formatDate, isComposing } from '../utils';
 import Modal from './Modal';
@@ -40,8 +41,7 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
     ...(isEdit ? {} : { ownerId: defaultOwnerId ?? '' }),
     ...(presetStatus ? { status: presetStatus } : {}),
   }));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useRun();
   const [newTier, setNewTier] = useState(null); // { name, color } pendant la création d'un rang
   const nextKey = useRef(0); // clés des contacts et contreparties pas encore enregistrés
   const signed = form.status === 'signed';
@@ -92,17 +92,6 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
   };
   const removeCounterpart = (key) =>
     setForm((prev) => ({ ...prev, counterparts: prev.counterparts.filter((c) => c.key !== key) }));
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();

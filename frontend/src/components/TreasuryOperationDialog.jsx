@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { formatSigned, parseAmountInput } from '../treasuryConfig';
 import { formatDate, today } from '../utils';
 import Modal from './Modal';
@@ -28,25 +28,13 @@ export default function TreasuryOperationDialog({ operation, accounts, categorie
   const isEdit = Boolean(operation?.id);
   const isTransfer = Boolean(operation?.transferGroup);
   const [form, setForm] = useState(() => fromOperation(operation, defaults));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useRun();
   const confirm = useConfirm();
   const activeAccounts = accounts.filter((a) => !a.archived || a.id === operation?.accountId);
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   // Catégories proposées selon le sens (une catégorie « entrées et sorties » l'est toujours)
   const shownCategories = categories.filter((c) => c.kind === 'both' || c.kind === form.direction || c.id === Number(form.categoryId));
   const amount = parseAmountInput(form.amount);
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { timeAgo } from '../utils';
 import { categoryColor } from '../wikiTheme';
 import Modal from '../components/Modal';
@@ -39,20 +40,8 @@ function CategoryDialog({ category, onSaved, onDeleted, onClose }) {
     emoji: category?.emoji || '',
     description: category?.description || '',
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useRun();
   const confirm = useConfirm();
-  const [error, setError] = useState('');
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const save = (e) => {
     e.preventDefault();

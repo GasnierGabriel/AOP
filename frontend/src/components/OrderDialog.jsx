@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { ORDER_STATUSES, ORDER_STATUS_LABEL, formatAmount, parseOptionalAmount } from '../ordersConfig';
 import { formatDate, timeAgo } from '../utils';
 import Modal from './Modal';
@@ -86,22 +86,10 @@ export default function OrderDialog({ order, poles, carriers, isBureau, onSave, 
   const isEdit = Boolean(order?.id);
   const editable = !isEdit || order.canEdit;
   const [form, setForm] = useState(() => fromOrder(order));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useRun();
   const confirm = useConfirm();
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
   const showTracking = ['ordered', 'delivered'].includes(form.status) || form.trackingNumber;
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
