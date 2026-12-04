@@ -211,22 +211,17 @@ async function sendFile(res, reportId, fileId) {
 
 /* ---------- Public : dépôt et suivi sans compte ---------- */
 
-router.post(
-  '/public',
-  publicAttemptLimit,
-  publicSubmitLimit,
-  async (req, res) => {
-    const body = req.body || {};
-    if (body.website) return res.status(400).json({ error: 'Envoi refusé' }); // champ piège invisible : robot
-    if (body.consent !== true) throw new ExpenseError('Coche la case d’accord sur l’utilisation de tes informations');
-    const values = parseReport(body, { external: true });
-    const files = decodeFiles(body.files);
-    const note = parseNote(body.message);
-    const { id } = await createReport(values, files, { userId: null, external: true, ip: req.ip, note });
-    const { rows } = await query('SELECT reference FROM expense_reports WHERE id = $1', [id]);
-    res.status(201).json({ reference: rows[0].reference, email: values.submitter_email });
-  }
-);
+router.post('/public', publicAttemptLimit, publicSubmitLimit, async (req, res) => {
+  const body = req.body || {};
+  if (body.website) return res.status(400).json({ error: 'Envoi refusé' }); // champ piège invisible : robot
+  if (body.consent !== true) throw new ExpenseError('Coche la case d’accord sur l’utilisation de tes informations');
+  const values = parseReport(body, { external: true });
+  const files = decodeFiles(body.files);
+  const note = parseNote(body.message);
+  const { id } = await createReport(values, files, { userId: null, external: true, ip: req.ip, note });
+  const { rows } = await query('SELECT reference FROM expense_reports WHERE id = $1', [id]);
+  res.status(201).json({ reference: rows[0].reference, email: values.submitter_email });
+});
 
 const byToken = async (req, res) => {
   const token = req.params.token;
@@ -239,35 +234,23 @@ const byToken = async (req, res) => {
   return found;
 };
 
-router.get(
-  '/suivi/:token',
-  trackingLimit,
-  async (req, res) => {
-    const found = await byToken(req, res);
-    if (found) res.json({ report: found.report });
-  }
-);
+router.get('/suivi/:token', trackingLimit, async (req, res) => {
+  const found = await byToken(req, res);
+  if (found) res.json({ report: found.report });
+});
 
-router.get(
-  '/suivi/:token/fichiers/:fileId',
-  trackingLimit,
-  async (req, res) => {
-    const found = await byToken(req, res);
-    if (found) await sendFile(res, found.row.id, req.params.fileId);
-  }
-);
+router.get('/suivi/:token/fichiers/:fileId', trackingLimit, async (req, res) => {
+  const found = await byToken(req, res);
+  if (found) await sendFile(res, found.row.id, req.params.fileId);
+});
 
-router.post(
-  '/suivi/:token/completer',
-  completeLimit,
-  async (req, res) => {
-    const found = await byToken(req, res);
-    if (!found) return;
-    await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: found.row.submitter_user_id, actorName: found.row.submitter_name });
-    const again = await loadOne('r.id = $1', [found.row.id], { view: 'owner' });
-    res.json({ report: again.report });
-  }
-);
+router.post('/suivi/:token/completer', completeLimit, async (req, res) => {
+  const found = await byToken(req, res);
+  if (!found) return;
+  await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: found.row.submitter_user_id, actorName: found.row.submitter_name });
+  const again = await loadOne('r.id = $1', [found.row.id], { view: 'owner' });
+  res.json({ report: again.report });
+});
 
 /* ---------- Membres connectés ---------- */
 
@@ -278,52 +261,42 @@ const isOwner = (row, user) => row.submitter_user_id === user.id;
 recipientsRoutes(router, 'expenses');
 
 // GET /api/notes-de-frais/mes-notes — notes du membre connecté
-router.get(
-  '/mes-notes',
-  async (req, res) => {
-    const { rows } = await query(`${SELECT} WHERE r.submitter_user_id = $1 ORDER BY r.created_at DESC`, [req.user.id]);
-    const { files, events } = await children(rows.map((r) => r.id));
-    const [poles] = await Promise.all([query('SELECT id, name FROM task_poles ORDER BY position, name')]);
-    res.json({
-      reports: rows.map((r) => formatReport(r, { view: 'owner', files: files.get(r.id), events: events.get(r.id) })),
-      poles: poles.rows,
-    });
-  }
-);
+router.get('/mes-notes', async (req, res) => {
+  const { rows } = await query(`${SELECT} WHERE r.submitter_user_id = $1 ORDER BY r.created_at DESC`, [req.user.id]);
+  const { files, events } = await children(rows.map((r) => r.id));
+  const [poles] = await Promise.all([query('SELECT id, name FROM task_poles ORDER BY position, name')]);
+  res.json({
+    reports: rows.map((r) => formatReport(r, { view: 'owner', files: files.get(r.id), events: events.get(r.id) })),
+    poles: poles.rows,
+  });
+});
 
 // POST /api/notes-de-frais — note d'un membre (nom et mail de son compte)
-router.post(
-  '/',
-  limiter(60, 20, 'Trop de notes de frais envoyées : réessaie dans une heure.', { keyGenerator: (req) => `ndf-${req.user.id}` }),
-  async (req, res) => {
-    const values = parseReport(req.body || {}, { external: false });
-    values.submitter_name = req.user.full_name;
-    values.submitter_email = req.user.email;
-    const files = decodeFiles(req.body?.files);
-    const note = parseNote(req.body?.message);
-    const { id } = await createReport(values, files, { userId: req.user.id, external: false, ip: req.ip, note });
-    const found = await loadOne('r.id = $1', [id], { view: 'owner' });
-    res.status(201).json({ report: found.report });
-  }
-);
+router.post('/', limiter(60, 20, 'Trop de notes de frais envoyées : réessaie dans une heure.', { keyGenerator: (req) => `ndf-${req.user.id}` }), async (req, res) => {
+  const values = parseReport(req.body || {}, { external: false });
+  values.submitter_name = req.user.full_name;
+  values.submitter_email = req.user.email;
+  const files = decodeFiles(req.body?.files);
+  const note = parseNote(req.body?.message);
+  const { id } = await createReport(values, files, { userId: req.user.id, external: false, ip: req.ip, note });
+  const found = await loadOne('r.id = $1', [id], { view: 'owner' });
+  res.status(201).json({ report: found.report });
+});
 
 // GET /api/notes-de-frais — toutes les notes (bureau)
-router.get(
-  '/',
-  async (req, res) => {
-    if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-    await purgeExpiredIbans();
-    const [{ rows }, poles] = await Promise.all([
-      query(`${SELECT} ORDER BY r.created_at DESC, r.id DESC`),
-      query('SELECT id, name FROM task_poles ORDER BY position, name'),
-    ]);
-    const { files, events } = await children(rows.map((r) => r.id));
-    res.json({
-      reports: rows.map((r) => formatReport(r, { view: 'bureau', files: files.get(r.id), events: events.get(r.id) })),
-      poles: poles.rows,
-    });
-  }
-);
+router.get('/', async (req, res) => {
+  if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
+  await purgeExpiredIbans();
+  const [{ rows }, poles] = await Promise.all([
+    query(`${SELECT} ORDER BY r.created_at DESC, r.id DESC`),
+    query('SELECT id, name FROM task_poles ORDER BY position, name'),
+  ]);
+  const { files, events } = await children(rows.map((r) => r.id));
+  res.json({
+    reports: rows.map((r) => formatReport(r, { view: 'bureau', files: files.get(r.id), events: events.get(r.id) })),
+    poles: poles.rows,
+  });
+});
 
 const loadForUser = async (req, res, { fullIban = false } = {}) => {
   const id = parseId(req.params.id);
@@ -340,112 +313,97 @@ const loadForUser = async (req, res, { fullIban = false } = {}) => {
 };
 
 // GET /api/notes-de-frais/:id — détail ; ?iban=complet : IBAN complet pour le bureau (pour faire le virement)
-router.get(
-  '/:id',
-  async (req, res) => {
-    // IBAN complet : bureau dans Périclès seulement, jamais à un assistant IA
-    const found = await loadForUser(req, res, { fullIban: req.query.iban === 'complet' && !req.viaAssistant });
-    if (found) res.json({ report: found.report });
-  }
-);
+router.get('/:id', async (req, res) => {
+  // IBAN complet : bureau dans Périclès seulement, jamais à un assistant IA
+  const found = await loadForUser(req, res, { fullIban: req.query.iban === 'complet' && !req.viaAssistant });
+  if (found) res.json({ report: found.report });
+});
 
-router.get(
-  '/:id/fichiers/:fileId',
-  async (req, res) => {
-    const found = await loadForUser(req, res);
-    if (found) await sendFile(res, found.row.id, req.params.fileId);
-  }
-);
+router.get('/:id/fichiers/:fileId', async (req, res) => {
+  const found = await loadForUser(req, res);
+  if (found) await sendFile(res, found.row.id, req.params.fileId);
+});
 
-router.post(
-  '/:id/completer',
-  async (req, res) => {
-    const found = await loadForUser(req, res);
-    if (!found) return;
-    if (!isOwner(found.row, req.user)) return res.status(403).json({ error: 'Seul le demandeur complète sa note de frais' });
-    await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: req.user.id, actorName: null });
-    const again = await loadOne('r.id = $1', [found.row.id], { view: req.user.is_bureau ? 'bureau' : 'owner' });
-    res.json({ report: again.report });
-  }
-);
+router.post('/:id/completer', async (req, res) => {
+  const found = await loadForUser(req, res);
+  if (!found) return;
+  if (!isOwner(found.row, req.user)) return res.status(403).json({ error: 'Seul le demandeur complète sa note de frais' });
+  await completeReport(found.row, { message: req.body?.message, files: req.body?.files, userId: req.user.id, actorName: null });
+  const again = await loadOne('r.id = $1', [found.row.id], { view: req.user.is_bureau ? 'bureau' : 'owner' });
+  res.json({ report: again.report });
+});
 
 // PATCH /api/notes-de-frais/:id — bureau : statut (+ message au demandeur), note interne, montant retenu, pôle, trésorerie
-router.patch(
-  '/:id',
-  async (req, res) => {
-    if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-    const id = parseId(req.params.id);
-    const body = req.body || {};
-    const changes = {};
-    if (body.status !== undefined) {
-      if (!EXPENSE_STATUSES.includes(body.status)) throw new ExpenseError('Statut invalide');
-      changes.status = body.status;
-    }
-    const message = parseNote(body.message);
-    const internalNote = parseNote(body.internalNote);
-    if (body.poleId !== undefined) changes.pole_id = optionalId(body.poleId, 'Pôle');
-    if (body.treasuryOperationId !== undefined) {
-      // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
-      changes.treasury_operation_id = body.treasuryOperationId === null ? null : parseId(body.treasuryOperationId);
-      if (changes.treasury_operation_id === null && body.treasuryOperationId !== null) throw new ExpenseError('Opération de trésorerie invalide');
-    }
-    if (changes.status === 'needs_info' && !message) throw new ExpenseError('Indique au demandeur ce qu’il doit compléter');
-    if (changes.status === 'rejected' && !message) throw new ExpenseError('Indique au demandeur le motif du refus');
-    if (Object.keys(changes).length === 0 && !internalNote && !message) return res.status(400).json({ error: 'Aucun changement' });
-
-    const result = await withTransaction(async (client) => {
-      const { rows } = await client.query('SELECT * FROM expense_reports WHERE id = $1 FOR UPDATE', [id]);
-      const before = rows[0];
-      if (!before) return null;
-      if (changes.pole_id) {
-        const { rowCount } = await client.query('SELECT 1 FROM task_poles WHERE id = $1', [changes.pole_id]);
-        if (rowCount === 0) throw new ExpenseError('Pôle introuvable');
-      }
-      if (changes.treasury_operation_id) {
-        const { rowCount } = await client.query('SELECT 1 FROM treasury_operations WHERE id = $1', [changes.treasury_operation_id]);
-        if (rowCount === 0) throw new ExpenseError('Opération de trésorerie introuvable');
-      }
-      const statusChanged = changes.status !== undefined && changes.status !== before.status;
-      const values = { ...changes };
-      if (statusChanged || message) values.status_message = message;
-      const entries = Object.entries(values);
-      const extra = [];
-      if (statusChanged) extra.push(['paid', 'rejected'].includes(changes.status) ? 'decided_at = NOW()' : 'decided_at = NULL');
-      if (entries.length || extra.length) {
-        await client.query(
-          `UPDATE expense_reports SET ${[...entries.map(([c], i) => `${c} = $${i + 1}`), ...extra, 'updated_at = NOW()'].join(', ')}
-            WHERE id = $${entries.length + 1}`,
-          [...entries.map(([, v]) => v), id]
-        );
-      }
-      const event = (kind, extraValues = {}) =>
-        client.query('INSERT INTO expense_report_events (report_id, user_id, kind, status, note, internal) VALUES ($1, $2, $3, $4, $5, $6)', [
-          id, req.user.id, kind, extraValues.status ?? null, extraValues.note ?? null, Boolean(extraValues.internal),
-        ]);
-      if (statusChanged) await event('status', { status: changes.status, note: message });
-      else if (message) await event('message', { note: message });
-      if (internalNote) await event('internal', { note: internalNote, internal: true });
-      if (changes.treasury_operation_id && changes.treasury_operation_id !== before.treasury_operation_id) await event('expense', { internal: true });
-      if (changes.pole_id !== undefined && changes.pole_id !== before.pole_id) await event('edited', { internal: true, note: 'Pôle modifié' });
-      return { notify: statusChanged || Boolean(message), token: before.tracking_token, message };
-    });
-    if (!result) return res.status(404).json({ error: 'Note de frais introuvable' });
-    if (result.notify) notifyStatusLater(id, result.token, result.message);
-    const found = await loadOne('r.id = $1', [id], { view: 'bureau' });
-    res.json({ report: found.report });
+router.patch('/:id', async (req, res) => {
+  if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
+  const id = parseId(req.params.id);
+  const body = req.body || {};
+  const changes = {};
+  if (body.status !== undefined) {
+    if (!EXPENSE_STATUSES.includes(body.status)) throw new ExpenseError('Statut invalide');
+    changes.status = body.status;
   }
-);
+  const message = parseNote(body.message);
+  const internalNote = parseNote(body.internalNote);
+  if (body.poleId !== undefined) changes.pole_id = optionalId(body.poleId, 'Pôle');
+  if (body.treasuryOperationId !== undefined) {
+    // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
+    changes.treasury_operation_id = body.treasuryOperationId === null ? null : parseId(body.treasuryOperationId);
+    if (changes.treasury_operation_id === null && body.treasuryOperationId !== null) throw new ExpenseError('Opération de trésorerie invalide');
+  }
+  if (changes.status === 'needs_info' && !message) throw new ExpenseError('Indique au demandeur ce qu’il doit compléter');
+  if (changes.status === 'rejected' && !message) throw new ExpenseError('Indique au demandeur le motif du refus');
+  if (Object.keys(changes).length === 0 && !internalNote && !message) return res.status(400).json({ error: 'Aucun changement' });
+
+  const result = await withTransaction(async (client) => {
+    const { rows } = await client.query('SELECT * FROM expense_reports WHERE id = $1 FOR UPDATE', [id]);
+    const before = rows[0];
+    if (!before) return null;
+    if (changes.pole_id) {
+      const { rowCount } = await client.query('SELECT 1 FROM task_poles WHERE id = $1', [changes.pole_id]);
+      if (rowCount === 0) throw new ExpenseError('Pôle introuvable');
+    }
+    if (changes.treasury_operation_id) {
+      const { rowCount } = await client.query('SELECT 1 FROM treasury_operations WHERE id = $1', [changes.treasury_operation_id]);
+      if (rowCount === 0) throw new ExpenseError('Opération de trésorerie introuvable');
+    }
+    const statusChanged = changes.status !== undefined && changes.status !== before.status;
+    const values = { ...changes };
+    if (statusChanged || message) values.status_message = message;
+    const entries = Object.entries(values);
+    const extra = [];
+    if (statusChanged) extra.push(['paid', 'rejected'].includes(changes.status) ? 'decided_at = NOW()' : 'decided_at = NULL');
+    if (entries.length || extra.length) {
+      await client.query(
+        `UPDATE expense_reports SET ${[...entries.map(([c], i) => `${c} = $${i + 1}`), ...extra, 'updated_at = NOW()'].join(', ')}
+          WHERE id = $${entries.length + 1}`,
+        [...entries.map(([, v]) => v), id]
+      );
+    }
+    const event = (kind, extraValues = {}) =>
+      client.query('INSERT INTO expense_report_events (report_id, user_id, kind, status, note, internal) VALUES ($1, $2, $3, $4, $5, $6)', [
+        id, req.user.id, kind, extraValues.status ?? null, extraValues.note ?? null, Boolean(extraValues.internal),
+      ]);
+    if (statusChanged) await event('status', { status: changes.status, note: message });
+    else if (message) await event('message', { note: message });
+    if (internalNote) await event('internal', { note: internalNote, internal: true });
+    if (changes.treasury_operation_id && changes.treasury_operation_id !== before.treasury_operation_id) await event('expense', { internal: true });
+    if (changes.pole_id !== undefined && changes.pole_id !== before.pole_id) await event('edited', { internal: true, note: 'Pôle modifié' });
+    return { notify: statusChanged || Boolean(message), token: before.tracking_token, message };
+  });
+  if (!result) return res.status(404).json({ error: 'Note de frais introuvable' });
+  if (result.notify) notifyStatusLater(id, result.token, result.message);
+  const found = await loadOne('r.id = $1', [id], { view: 'bureau' });
+  res.json({ report: found.report });
+});
 
 // DELETE /api/notes-de-frais/:id — bureau (ex : envoi abusif)
-router.delete(
-  '/:id',
-  async (req, res) => {
-    if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-    const { rowCount } = await query('DELETE FROM expense_reports WHERE id = $1', [parseId(req.params.id)]);
-    if (rowCount === 0) return res.status(404).json({ error: 'Note de frais introuvable' });
-    res.status(204).end();
-  }
-);
+router.delete('/:id', async (req, res) => {
+  if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
+  const { rowCount } = await query('DELETE FROM expense_reports WHERE id = $1', [parseId(req.params.id)]);
+  if (rowCount === 0) return res.status(404).json({ error: 'Note de frais introuvable' });
+  res.status(204).end();
+});
 
 module.exports = router;
 module.exports.purgeExpiredIbans = purgeExpiredIbans;

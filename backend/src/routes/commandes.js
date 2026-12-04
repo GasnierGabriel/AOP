@@ -101,130 +101,118 @@ const parseNote = (value) => text(value, 1000, 'Message', { keepSpaces: true });
 recipientsRoutes(router, 'orders');
 
 // GET /api/commandes — toutes les commandes (plus récentes d'abord), pôles et transporteurs
-router.get(
-  '/',
-  async (req, res) => {
-    const [orders, poles] = await Promise.all([
-      query(`${SELECT} ORDER BY o.created_at DESC, o.id DESC`),
-      query('SELECT id, name FROM task_poles ORDER BY position, name'),
-    ]);
-    const events = await eventsByOrder(orders.rows.map((r) => r.id));
-    res.json({
-      orders: orders.rows.map((r) => formatOrder(r, req.user, events.get(r.id))),
-      poles: poles.rows,
-      carriers: Object.entries(CARRIERS).map(([key, c]) => ({ key, label: c.label })),
-    });
-  }
-);
+router.get('/', async (req, res) => {
+  const [orders, poles] = await Promise.all([
+    query(`${SELECT} ORDER BY o.created_at DESC, o.id DESC`),
+    query('SELECT id, name FROM task_poles ORDER BY position, name'),
+  ]);
+  const events = await eventsByOrder(orders.rows.map((r) => r.id));
+  res.json({
+    orders: orders.rows.map((r) => formatOrder(r, req.user, events.get(r.id))),
+    poles: poles.rows,
+    carriers: Object.entries(CARRIERS).map(([key, c]) => ({ key, label: c.label })),
+  });
+});
 
 // POST /api/commandes — nouvelle demande (statut « Demandée »)
-router.post(
-  '/',
-  async (req, res) => {
-    const v = parseOrder(req.body);
-    const note = parseNote(req.body?.note);
-    const order = await withTransaction(async (client) => {
-      await checkPole(client, v.pole_id);
-      const { rows } = await client.query(
-        `INSERT INTO purchase_orders (title, supplier, url, quantity, estimated_amount, pole_id, needed_by, details, requested_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        [v.title, v.supplier, v.url, v.quantity, v.estimated_amount, v.pole_id, v.needed_by, v.details, req.user.id]
-      );
-      await addEvent(client, req, rows[0].id, 'created', { status: 'requested', note });
-      return loadOrder(rows[0].id, req.user, client);
-    });
-    notifyNewOrderLater(order.id, req.user);
-    res.status(201).json({ order });
-  }
-);
+router.post('/', async (req, res) => {
+  const v = parseOrder(req.body);
+  const note = parseNote(req.body?.note);
+  const order = await withTransaction(async (client) => {
+    await checkPole(client, v.pole_id);
+    const { rows } = await client.query(
+      `INSERT INTO purchase_orders (title, supplier, url, quantity, estimated_amount, pole_id, needed_by, details, requested_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [v.title, v.supplier, v.url, v.quantity, v.estimated_amount, v.pole_id, v.needed_by, v.details, req.user.id]
+    );
+    await addEvent(client, req, rows[0].id, 'created', { status: 'requested', note });
+    return loadOrder(rows[0].id, req.user, client);
+  });
+  notifyNewOrderLater(order.id, req.user);
+  res.status(201).json({ order });
+});
 
 // PATCH /api/commandes/:id — demandeur ou bureau ; note : message facultatif joint au changement
-router.patch(
-  '/:id',
-  async (req, res) => {
-    const id = parseId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'Commande introuvable' });
-    const v = parseOrder(req.body, { partial: true });
-    const note = parseNote(req.body?.note);
+router.patch('/:id', async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Commande introuvable' });
+  const v = parseOrder(req.body, { partial: true });
+  const note = parseNote(req.body?.note);
 
-    let treasuryOperationId;
-    if (req.body?.treasuryOperationId !== undefined) {
-      if (!req.user.is_bureau) return res.status(403).json({ error: 'Seul le bureau relie une commande à la trésorerie' });
-      // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
-      treasuryOperationId = req.body.treasuryOperationId === null ? null : parseId(req.body.treasuryOperationId);
-      if (treasuryOperationId === null && req.body.treasuryOperationId !== null) throw new OrderError('Opération de trésorerie invalide');
-    }
-    if (Object.keys(v).length === 0 && treasuryOperationId === undefined && !note) {
-      return res.status(400).json({ error: 'Aucun champ à modifier' });
-    }
-
-    const result = await withTransaction(async (client) => {
-      const { rows } = await client.query('SELECT * FROM purchase_orders WHERE id = $1 FOR UPDATE', [id]);
-      const before = rows[0];
-      if (!before) return { status: 404, error: 'Commande introuvable' };
-      if (!canEdit(before, req.user)) {
-        return { status: 403, error: 'Seuls le demandeur et le bureau peuvent modifier cette commande' };
-      }
-      await checkPole(client, v.pole_id);
-      if (treasuryOperationId) {
-        const { rowCount } = await client.query('SELECT 1 FROM treasury_operations WHERE id = $1', [treasuryOperationId]);
-        if (rowCount === 0) throw new OrderError('Opération de trésorerie introuvable');
-      }
-
-      const values = { ...v };
-      if (treasuryOperationId !== undefined) values.treasury_operation_id = treasuryOperationId;
-      const statusChanged = v.status !== undefined && v.status !== before.status;
-      const entries = Object.entries(values);
-      if (entries.length) {
-        const extra = [];
-        if (statusChanged && v.status === 'ordered' && !before.ordered_at) extra.push('ordered_at = NOW()');
-        if (statusChanged && v.status === 'delivered') extra.push('delivered_at = NOW()', 'ordered_at = COALESCE(ordered_at, NOW())');
-        if (statusChanged && v.status !== 'delivered') extra.push('delivered_at = NULL');
-        await client.query(
-          `UPDATE purchase_orders SET ${[...entries.map(([c], i) => `${c} = $${i + 1}`), ...extra, 'updated_at = NOW()'].join(', ')}
-            WHERE id = $${entries.length + 1}`,
-          [...entries.map(([, val]) => val), id]
-        );
-      }
-
-      // Fil : statut (avec le message), suivi du colis, dépense en trésorerie, autres modifications
-      const trackingChanged =
-        (v.tracking_number !== undefined && (v.tracking_number || null) !== (before.tracking_number || null)) ||
-        (v.carrier !== undefined && (v.carrier || null) !== (before.carrier || null));
-      const edited = Object.keys(v).some((k) => !['status', 'tracking_number', 'carrier'].includes(k) && String(v[k] ?? '') !== String(before[k] ?? ''));
-      if (statusChanged) await addEvent(client, req, id, 'status', { status: v.status, note });
-      if (trackingChanged && (v.tracking_number ?? before.tracking_number)) {
-        await addEvent(client, req, id, 'tracking', { note: statusChanged ? null : note });
-      }
-      if (treasuryOperationId !== undefined && treasuryOperationId !== before.treasury_operation_id && treasuryOperationId) {
-        await addEvent(client, req, id, 'expense');
-      }
-      if (!statusChanged && !trackingChanged && (edited || note)) await addEvent(client, req, id, edited ? 'edited' : 'comment', { note });
-
-      return { order: await loadOrder(id, req.user, client), notify: statusChanged || trackingChanged || (!edited && note), note };
-    });
-    if (result.error) return res.status(result.status).json({ error: result.error });
-    if (result.notify) notifyOrderUpdateLater(id, req.user, result.note);
-    res.json({ order: result.order });
+  let treasuryOperationId;
+  if (req.body?.treasuryOperationId !== undefined) {
+    if (!req.user.is_bureau) return res.status(403).json({ error: 'Seul le bureau relie une commande à la trésorerie' });
+    // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
+    treasuryOperationId = req.body.treasuryOperationId === null ? null : parseId(req.body.treasuryOperationId);
+    if (treasuryOperationId === null && req.body.treasuryOperationId !== null) throw new OrderError('Opération de trésorerie invalide');
   }
-);
+  if (Object.keys(v).length === 0 && treasuryOperationId === undefined && !note) {
+    return res.status(400).json({ error: 'Aucun champ à modifier' });
+  }
+
+  const result = await withTransaction(async (client) => {
+    const { rows } = await client.query('SELECT * FROM purchase_orders WHERE id = $1 FOR UPDATE', [id]);
+    const before = rows[0];
+    if (!before) return { status: 404, error: 'Commande introuvable' };
+    if (!canEdit(before, req.user)) {
+      return { status: 403, error: 'Seuls le demandeur et le bureau peuvent modifier cette commande' };
+    }
+    await checkPole(client, v.pole_id);
+    if (treasuryOperationId) {
+      const { rowCount } = await client.query('SELECT 1 FROM treasury_operations WHERE id = $1', [treasuryOperationId]);
+      if (rowCount === 0) throw new OrderError('Opération de trésorerie introuvable');
+    }
+
+    const values = { ...v };
+    if (treasuryOperationId !== undefined) values.treasury_operation_id = treasuryOperationId;
+    const statusChanged = v.status !== undefined && v.status !== before.status;
+    const entries = Object.entries(values);
+    if (entries.length) {
+      const extra = [];
+      if (statusChanged && v.status === 'ordered' && !before.ordered_at) extra.push('ordered_at = NOW()');
+      if (statusChanged && v.status === 'delivered') extra.push('delivered_at = NOW()', 'ordered_at = COALESCE(ordered_at, NOW())');
+      if (statusChanged && v.status !== 'delivered') extra.push('delivered_at = NULL');
+      await client.query(
+        `UPDATE purchase_orders SET ${[...entries.map(([c], i) => `${c} = $${i + 1}`), ...extra, 'updated_at = NOW()'].join(', ')}
+          WHERE id = $${entries.length + 1}`,
+        [...entries.map(([, val]) => val), id]
+      );
+    }
+
+    // Fil : statut (avec le message), suivi du colis, dépense en trésorerie, autres modifications
+    const trackingChanged =
+      (v.tracking_number !== undefined && (v.tracking_number || null) !== (before.tracking_number || null)) ||
+      (v.carrier !== undefined && (v.carrier || null) !== (before.carrier || null));
+    const edited = Object.keys(v).some((k) => !['status', 'tracking_number', 'carrier'].includes(k) && String(v[k] ?? '') !== String(before[k] ?? ''));
+    if (statusChanged) await addEvent(client, req, id, 'status', { status: v.status, note });
+    if (trackingChanged && (v.tracking_number ?? before.tracking_number)) {
+      await addEvent(client, req, id, 'tracking', { note: statusChanged ? null : note });
+    }
+    if (treasuryOperationId !== undefined && treasuryOperationId !== before.treasury_operation_id && treasuryOperationId) {
+      await addEvent(client, req, id, 'expense');
+    }
+    if (!statusChanged && !trackingChanged && (edited || note)) await addEvent(client, req, id, edited ? 'edited' : 'comment', { note });
+
+    return { order: await loadOrder(id, req.user, client), notify: statusChanged || trackingChanged || (!edited && note), note };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  if (result.notify) notifyOrderUpdateLater(id, req.user, result.note);
+  res.json({ order: result.order });
+});
 
 // DELETE /api/commandes/:id — bureau, ou demandeur tant que la demande est « Demandée »
-router.delete(
-  '/:id',
-  async (req, res) => {
-    const id = parseId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'Commande introuvable' });
-    const { rows } = await query('SELECT * FROM purchase_orders WHERE id = $1', [id]);
-    if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable' });
-    if (!canDelete(rows[0], req.user)) {
-      return res.status(403).json({
-        error: `Une commande ${STATUS_LABEL[rows[0].status].toLowerCase()} ne peut être supprimée que par le bureau : passe-la plutôt en « Annulée »`,
-      });
-    }
-    await query('DELETE FROM purchase_orders WHERE id = $1', [id]);
-    res.status(204).end();
+router.delete('/:id', async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Commande introuvable' });
+  const { rows } = await query('SELECT * FROM purchase_orders WHERE id = $1', [id]);
+  if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable' });
+  if (!canDelete(rows[0], req.user)) {
+    return res.status(403).json({
+      error: `Une commande ${STATUS_LABEL[rows[0].status].toLowerCase()} ne peut être supprimée que par le bureau : passe-la plutôt en « Annulée »`,
+    });
   }
-);
+  await query('DELETE FROM purchase_orders WHERE id = $1', [id]);
+  res.status(204).end();
+});
 
 module.exports = router;
