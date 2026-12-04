@@ -3,6 +3,9 @@
 // Galerie en lecture seule, avec miniatures renvoyées comme images MCP pour que l'assistant les voie.
 const { z } = require('zod');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+const { STATUS_LABEL: ORDER_STATUS } = require('../orders');
+const { STATUS_LABEL: EXPENSE_STATUS } = require('../expenses');
+const { CONTRIBUTION } = require('../sponsoringExport/sheet');
 
 const PORT = Number(process.env.PORT) || 3000;
 const API = `http://127.0.0.1:${PORT}/api`;
@@ -11,7 +14,6 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/
 const TASK_STATUS = { todo: 'À faire', doing: 'En cours', done: 'Fait' };
 const PRIORITY = { high: 'Haute', medium: 'Moyenne', low: 'Basse' };
 const SPONSOR_STATUS = { to_contact: 'À contacter', contacted: 'Contacté', negotiation: 'En négociation', signed: 'Signé', declined: 'Refusé' };
-const CONTRIBUTION = { money: 'Argent', material: 'Matériel', service: 'Service', mixed: 'Mixte' };
 
 const norm = (s) =>
   String(s || '')
@@ -1123,7 +1125,6 @@ function registerGalleryTools(server, call, RO) {
 
 /* ---------- Commandes (tous les membres validés) ---------- */
 
-const ORDER_STATUS = { requested: 'Demandée', pending: 'En attente', ordered: 'Commandée', delivered: 'Livrée', cancelled: 'Annulée' };
 const ORDER_OPEN = ['requested', 'pending', 'ordered'];
 
 function orderView(o, carriers) {
@@ -1289,14 +1290,6 @@ function registerOrderTools(server, call, RO, RW) {
 
 /* ---------- Notes de frais (membres : les leurs ; bureau : toutes) ---------- */
 
-const EXPENSE_STATUS = {
-  submitted: 'Soumise',
-  reviewing: 'En vérification',
-  needs_info: 'À compléter',
-  approved: 'Validée',
-  paid: 'Remboursée',
-  rejected: 'Refusée',
-};
 const EXPENSE_OPEN = ['submitted', 'reviewing', 'needs_info', 'approved'];
 
 // Vue d'une note pour l'assistant : jamais l'IBAN complet (l'API ne le donne qu'au bureau, et jamais à un assistant)

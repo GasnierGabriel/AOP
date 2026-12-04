@@ -1,4 +1,4 @@
-require('dotenv').config();
+try { process.loadEnvFile(); } catch {} // .env facultatif (dev hors Docker) : les variables déjà définies priment
 require('express-async-errors');
 
 const express = require('express');

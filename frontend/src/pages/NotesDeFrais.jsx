@@ -8,9 +8,8 @@ import Modal from '../components/Modal';
 import NotifyRecipientsDialog from '../components/NotifyRecipientsDialog';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { EXPENSE_STATUSES, OPEN_EXPENSE_STATUSES, formatEuro } from '../expensesConfig';
-import { formatDate } from '../utils';
+import { formatDate, norm } from '../utils';
 
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const sumOf = (list) => list.reduce((s, r) => s + Math.round(r.amount * 100), 0) / 100;
 
 /* ---------- Bureau : traitement d'une note ---------- */

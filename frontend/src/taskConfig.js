@@ -6,7 +6,6 @@ export const TASK_STATUSES = [
   { key: 'doing', label: 'En cours' },
   { key: 'done', label: 'Fait' },
 ];
-export const TASK_STATUS_LABEL = Object.fromEntries(TASK_STATUSES.map((s) => [s.key, s.label]));
 
 export const PRIORITIES = [
   { key: 'high', label: 'Haute' },

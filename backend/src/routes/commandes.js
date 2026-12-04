@@ -2,7 +2,7 @@
 // Tous les membres validés voient et demandent ; le demandeur et le bureau modifient ; le bureau relie la dépense
 // à la trésorerie. Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée.
 const express = require('express');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
 const { authenticateToken, requireMember } = require('../auth');
 const { avatarUrl } = require('../avatars');
 const { CARRIERS, STATUS_LABEL, parseOrder, trackingUrl, OrderError } = require('../orders');
@@ -97,21 +97,6 @@ const addEvent = (client, req, orderId, kind, { status = null, note = null } = {
     [orderId, req.user.id, Boolean(req.viaAssistant), kind, status, note]
   );
 
-async function transaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 async function checkPole(client, poleId) {
   if (!poleId) return;
   const { rowCount } = await client.query('SELECT 1 FROM task_poles WHERE id = $1', [poleId]);
@@ -176,7 +161,7 @@ router.post(
   wrap(async (req, res) => {
     const v = parseOrder(req.body);
     const note = parseNote(req.body?.note);
-    const order = await transaction(async (client) => {
+    const order = await withTransaction(async (client) => {
       await checkPole(client, v.pole_id);
       const { rows } = await client.query(
         `INSERT INTO purchase_orders (title, supplier, url, quantity, estimated_amount, pole_id, needed_by, details, requested_by)
@@ -212,7 +197,7 @@ router.patch(
       return res.status(400).json({ error: 'Aucun champ à modifier' });
     }
 
-    const result = await transaction(async (client) => {
+    const result = await withTransaction(async (client) => {
       const { rows } = await client.query('SELECT * FROM purchase_orders WHERE id = $1 FOR UPDATE', [id]);
       const before = rows[0];
       if (!before) return { status: 404, error: 'Commande introuvable' };

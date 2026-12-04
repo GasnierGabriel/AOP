@@ -17,10 +17,8 @@ import {
   seasonsOf,
   toCents,
 } from '../treasuryConfig';
-import { formatDate } from '../utils';
+import { formatDate, norm, today } from '../utils';
 
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const today = () => new Date().toLocaleDateString('sv-SE');
 
 function CategoryChip({ category }) {
   if (!category) return <span className="muted small">—</span>;

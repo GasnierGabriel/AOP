@@ -58,3 +58,8 @@ export function readingMinutes(markdown = '') {
   const words = markdown.replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.round(words / 200));
 }
+
+export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ, fuseau local
+export const collator = new Intl.Collator('fr', { sensitivity: 'base' });
+export const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });

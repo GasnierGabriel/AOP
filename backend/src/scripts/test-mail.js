@@ -1,6 +1,6 @@
 // Vérifie la configuration SMTP en envoyant un mail de test.
 // Usage sur le serveur : docker compose -f docker-compose.prod.yml exec backend node src/scripts/test-mail.js toi@exemple.fr
-require('dotenv').config();
+try { process.loadEnvFile(); } catch {} // .env facultatif
 const mailer = require('../mailer');
 
 const to = process.argv[2];

@@ -5,7 +5,7 @@
 //  - Bureau : toutes les notes, IBAN complet, changement de statut (mail au demandeur), dépense en trésorerie.
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
 const { authenticateToken, requireMember } = require('../auth');
 const {
   EXPENSE_STATUSES,
@@ -49,21 +49,6 @@ const publicSubmitLimit = limiter(60, 5, 'Trop de notes de frais envoyées depui
 const publicAttemptLimit = limiter(60, 30, 'Trop d’essais depuis cette connexion : réessaie dans une heure.', { keyGenerator: (req) => `ndf-try-${req.ip}` });
 const completeLimit = limiter(60, 20, 'Trop de compléments envoyés : réessaie dans une heure.', { keyGenerator: (req) => `ndf-complete-${req.ip}` });
 const trackingLimit = limiter(15, 120, 'Trop de requêtes : réessaie dans quelques minutes.');
-
-async function transaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
 
 /* ---------- Lecture et mise en forme ---------- */
 
@@ -167,7 +152,7 @@ async function createReport(values, files, { userId, external, ip, note }) {
   const receipts = [];
   for (const f of files) receipts.push(await prepareReceipt(f));
   const token = newTrackingToken();
-  const id = await transaction(async (client) => {
+  const id = await withTransaction(async (client) => {
     if (values.pole_id) {
       const { rowCount } = await client.query('SELECT 1 FROM task_poles WHERE id = $1', [values.pole_id]);
       if (rowCount === 0) throw new ExpenseError('Pôle introuvable');
@@ -215,7 +200,7 @@ async function completeReport(row, { message, files, userId, actorName }) {
   if (count[0].n + decoded.length > 12) throw new ExpenseError('12 justificatifs au plus par note de frais');
   const receipts = [];
   for (const f of decoded) receipts.push(await prepareReceipt(f));
-  await transaction(async (client) => {
+  await withTransaction(async (client) => {
     for (const r of receipts) {
       await client.query('INSERT INTO expense_report_files (report_id, filename, mime, size, data) VALUES ($1, $2, $3, $4, $5)', [
         row.id, r.name, r.mime, r.data.length, r.data,
@@ -459,7 +444,7 @@ router.patch(
     if (changes.status === 'rejected' && !message) throw new ExpenseError('Indique au demandeur le motif du refus');
     if (Object.keys(changes).length === 0 && !internalNote && !message) return res.status(400).json({ error: 'Aucun changement' });
 
-    const result = await transaction(async (client) => {
+    const result = await withTransaction(async (client) => {
       const { rows } = await client.query('SELECT * FROM expense_reports WHERE id = $1 FOR UPDATE', [id]);
       const before = rows[0];
       if (!before) return null;

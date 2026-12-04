@@ -2,7 +2,7 @@
 //   docker compose -f docker-compose.prod.yml --env-file .env exec gallery-worker npm run gallery:full-sync
 // Relit tout le Drive partagé (utile après une longue coupure ou un doute) ; les miniatures manquantes
 // sont ensuite générées par le service gallery-worker.
-require('dotenv').config();
+try { process.loadEnvFile(); } catch {} // .env facultatif
 const { pool } = require('../db');
 const config = require('../gallery/config');
 const { getDriveClient } = require('../gallery/driveClient');

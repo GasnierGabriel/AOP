@@ -2,7 +2,8 @@
 // Les montants sont manipulés en centimes (entiers) pour éviter les erreurs d'arrondi, et stockés en NUMERIC(12,2).
 
 const MAX_CENTS = 100_000_000_00; // 100 M€ : garde-fou contre les fautes de frappe
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const { isValidDate } = require('./validation');
 
 class TreasuryError extends Error {}
 
@@ -26,12 +27,6 @@ const centsToNumber = (cents) => cents / 100;
 const centsToSql = (cents) => (cents / 100).toFixed(2);
 // NUMERIC renvoyé par pg sous forme de texte → centimes
 const sqlToCents = (value) => (value === null || value === undefined ? 0 : Math.round(Number(value) * 100));
-
-function isValidDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
 
 const optionalId = (value, label) => {
   if (value === null || value === '' || value === undefined) return null;

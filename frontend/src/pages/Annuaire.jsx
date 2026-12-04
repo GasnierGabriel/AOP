@@ -7,6 +7,7 @@ import TagPicker from '../components/TagPicker';
 import TagPill from '../components/TagPill';
 import { formatRank } from '../catalog';
 import Avatar from '../components/Avatar';
+import { collator } from '../utils';
 
 const FILTERS = [
   { key: 'all', label: 'Tous' },
@@ -25,7 +26,6 @@ const COLUMNS = [
   { key: 'linkedin', label: '', srLabel: 'LinkedIn' },
 ];
 
-const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 const byName = (a, b) => collator.compare(a.fullName, b.fullName);
 const STATUS_ORDER = { active: 0, honorary: 1, alumni: 2, prospect: 3 };
 

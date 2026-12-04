@@ -1,8 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api';
 import { ACCEPT_FILES, MAX_FILE_MB, MAX_FILES, fileToPayload, formatIbanInput, formatSize, isValidIban, parseAmount } from '../expensesConfig';
+import { today } from '../utils';
 
-const today = () => new Date().toLocaleDateString('sv-SE');
 
 /** Choix des justificatifs (PDF ou photos), avec la liste des fichiers retenus. */
 export function ReceiptPicker({ files, onChange, max = MAX_FILES, required = true }) {

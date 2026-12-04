@@ -14,9 +14,8 @@ import {
   formatEuro,
   ownerLabel,
 } from '../sponsoringConfig';
-import { formatDate } from '../utils';
+import { formatDate, collator } from '../utils';
 
-const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 const byName = (a, b) => collator.compare(a.name, b.name);
 
 const COLUMNS = [

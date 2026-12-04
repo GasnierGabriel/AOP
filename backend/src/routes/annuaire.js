@@ -3,6 +3,7 @@ const { rateLimit } = require('express-rate-limit');
 const avatars = require('../avatars');
 const { ImageError } = require('../wikiImages');
 const { query } = require('../db');
+const { parseId } = require('../validation');
 const {
   userColumns,
   authenticateToken,
@@ -34,11 +35,6 @@ const EMOJI_CHARS_RE = /^[\p{Extended_Pictographic}\p{Emoji_Component}\p{Emoji_M
 const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
 
 router.use(authenticateToken);
-
-function parseId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
 
 function normalizeTagName(value) {
   if (typeof value !== 'string') return null;

@@ -1,14 +1,10 @@
 // Parcours d'un membre : historique des rôles et compétitions.
 // Chacun peut modifier le sien ; le bureau peut modifier celui de tout le monde.
 const { query } = require('../db');
+const { parseId } = require('../validation');
 const { getRolesByUserIds, getCompetitionsByUserIds } = require('../members');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
 
 // Texte nettoyé (espaces multiples réduits) ; null si vide ; undefined si invalide
 function cleanText(value, max, { required = false } = {}) {

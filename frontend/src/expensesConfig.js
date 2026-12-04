@@ -1,4 +1,5 @@
 import api from './api';
+import { euroFormat as euro } from './utils';
 
 // Notes de frais : statuts dans l'ordre du parcours
 export const EXPENSE_STATUSES = [
@@ -12,7 +13,6 @@ export const EXPENSE_STATUSES = [
 export const EXPENSE_STATUS_LABEL = Object.fromEntries(EXPENSE_STATUSES.map((s) => [s.key, s.label]));
 export const OPEN_EXPENSE_STATUSES = ['submitted', 'reviewing', 'needs_info', 'approved'];
 
-const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 export const formatEuro = (n) => euro.format(n || 0);
 
 export const MAX_FILES = 6;

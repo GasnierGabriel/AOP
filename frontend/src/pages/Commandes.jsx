@@ -6,10 +6,7 @@ import NotifyRecipientsDialog from '../components/NotifyRecipientsDialog';
 import OrderDialog, { TrackingLink } from '../components/OrderDialog';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
 import { OPEN_STATUSES, ORDER_STATUSES, ORDER_STATUS_LABEL, formatAmount } from '../ordersConfig';
-import { formatDate } from '../utils';
-
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const todayIso = () => new Date().toLocaleDateString('sv-SE');
+import { formatDate, norm, today as todayIso } from '../utils';
 
 // Commandes : demandes d'achat de tous les membres et leur suivi jusqu'à la livraison
 export default function Commandes({ session, onSessionChange }) {

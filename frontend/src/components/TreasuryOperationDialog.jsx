@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { errorMessage } from '../api';
 import { formatSigned, parseAmountInput } from '../treasuryConfig';
-import { formatDate } from '../utils';
+import { formatDate, today } from '../utils';
 import Modal from './Modal';
 import { useConfirm } from './ConfirmProvider';
 
-const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ, fuseau local
 
 // Nouvelle opération : valeurs proposées par defaults (ex : dépense d'une commande), modifiables avant l'ajout
 const fromOperation = (o, defaults) => ({
