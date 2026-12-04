@@ -1,5 +1,5 @@
 import api from './api';
-import { euroFormat as euro } from './utils';
+export { formatMoney as formatEuro, parseAmountInput as parseAmount } from './treasuryConfig';
 
 // Notes de frais : statuts dans l'ordre du parcours
 export const EXPENSE_STATUSES = [
@@ -12,8 +12,6 @@ export const EXPENSE_STATUSES = [
 ];
 export const EXPENSE_STATUS_LABEL = Object.fromEntries(EXPENSE_STATUSES.map((s) => [s.key, s.label]));
 export const OPEN_EXPENSE_STATUSES = ['submitted', 'reviewing', 'needs_info', 'approved'];
-
-export const formatEuro = (n) => euro.format(n || 0);
 
 export const MAX_FILES = 6;
 export const MAX_FILE_MB = 10;
@@ -35,14 +33,6 @@ export const formatIbanInput = (value) =>
     .slice(0, 34)
     .replace(/(.{4})/g, '$1 ')
     .trim();
-
-/** Montant saisi (« 42,50 ») → nombre > 0, ou null. */
-export function parseAmount(value) {
-  const s = String(value ?? '').replace(/[\s  €]/g, '').replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
-  const n = Number(s);
-  return n > 0 ? n : null;
-}
 
 /** Fichier choisi → { name, data } en base64 (envoyé dans le corps JSON). */
 export const fileToPayload = (file) =>

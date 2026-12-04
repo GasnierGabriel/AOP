@@ -1,4 +1,4 @@
-import { todayIso } from './sponsoringConfig';
+import { today } from './utils';
 
 // Colonnes du Kanban, dans l'ordre d'avancement
 export const TASK_STATUSES = [
@@ -6,6 +6,7 @@ export const TASK_STATUSES = [
   { key: 'doing', label: 'En cours' },
   { key: 'done', label: 'Fait' },
 ];
+export const TASK_STATUS_LABEL = Object.fromEntries(TASK_STATUSES.map((s) => [s.key, s.label]));
 
 export const PRIORITIES = [
   { key: 'high', label: 'Haute' },
@@ -20,10 +21,10 @@ export const TASK_SOON_DAYS = 3;
 // État de l'échéance d'une tâche non faite : en retard, aujourd'hui, bientôt, ou rien de particulier
 export function dueState(task) {
   if (task.status === 'done' || !task.dueDate) return null;
-  const today = todayIso();
-  if (task.dueDate < today) return 'overdue';
-  if (task.dueDate === today) return 'today';
-  return task.dueDate <= todayIso(TASK_SOON_DAYS) ? 'soon' : null;
+  const now = today();
+  if (task.dueDate < now) return 'overdue';
+  if (task.dueDate === now) return 'today';
+  return task.dueDate <= today(TASK_SOON_DAYS) ? 'soon' : null;
 }
 
 // Responsable : membre de Périclès ({ userId, fullName }) ou nom saisi à la main ({ name })

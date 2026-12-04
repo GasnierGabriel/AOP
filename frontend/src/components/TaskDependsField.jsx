@@ -1,9 +1,8 @@
 import { useId, useMemo, useState } from 'react';
-import { TASK_STATUSES } from '../taskConfig';
+import { TASK_STATUS_LABEL } from '../taskConfig';
 import { dependentsMap, downstreamOf } from '../taskGraph';
 import { norm } from '../utils';
 
-const STATUS_LABEL = Object.fromEntries(TASK_STATUSES.map((s) => [s.key, s.label]));
 const MAX_RESULTS = 8;
 
 /**
@@ -41,7 +40,7 @@ export default function TaskDependsField({ taskId, value, onChange, tasks }) {
             const t = byId.get(id);
             return (
               <li key={id} className={`depends-chip status-${t?.status || 'todo'}`}>
-                <span className="depends-status">{t ? STATUS_LABEL[t.status] : '?'}</span>
+                <span className="depends-status">{t ? TASK_STATUS_LABEL[t.status] : '?'}</span>
                 <span className="depends-title">{t ? t.title : `Tâche ${id}`}</span>
                 <button type="button" onClick={() => onChange(value.filter((x) => x !== id))} aria-label={`Ne plus dépendre de « ${t?.title || id} »`} title="Retirer">
                   ×
@@ -75,7 +74,7 @@ export default function TaskDependsField({ taskId, value, onChange, tasks }) {
             results.map((t) => (
               <li key={t.id}>
                 <button type="button" onClick={() => add(t.id)}>
-                  <span className={`depends-status status-${t.status}`}>{STATUS_LABEL[t.status]}</span> {t.title}
+                  <span className={`depends-status status-${t.status}`}>{TASK_STATUS_LABEL[t.status]}</span> {t.title}
                 </button>
               </li>
             ))

@@ -1,8 +1,7 @@
 // Trésorerie : formats et calculs pour la page (soldes, courbe, répartition par catégorie). Montants en euros,
 // calculs en centimes pour éviter les erreurs d'arrondi.
 
-import { euroFormat as euro } from './utils';
-const euroRound = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+import { euroFormat as euro, euroRoundFormat as euroRound } from './utils';
 export const formatMoney = (amount) => euro.format(amount || 0);
 export const formatMoneyShort = (amount) => euroRound.format(amount || 0);
 // Montant signé : « +1 500,00 € » / « −35,90 € » (vrai signe moins)

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { errorMessage } from '../api';
 import { useRun } from '../hooks';
 import { CONTRIBUTION_TYPES, SPONSOR_STATUSES, counterpartState } from '../sponsoringConfig';
-import { formatDate, isComposing } from '../utils';
+import { DUE_LABEL, formatDate, isComposing } from '../utils';
 import Modal from './Modal';
 import { useConfirm } from './ConfirmProvider';
 
@@ -29,8 +29,6 @@ const fromSponsor = (s) => ({
 
 const NEW_TIER = '__new';
 const OTHER_OWNER = '__other';
-
-const COUNTERPART_BADGE = { overdue: 'En retard', today: "Aujourd'hui", soon: 'Bientôt' };
 
 // Création / modification d'un partenaire.
 // presetStatus : statut imposé à l'ouverture (ex : passage en « Signé » depuis le tableau, rang à choisir)
@@ -383,7 +381,7 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
                       {state === 'done' ? (
                         <span className="cp-badge cp-done">{c.doneAt ? `Fait le ${formatDate(c.doneAt)}` : 'Fait'}</span>
                       ) : (
-                        state && <span className={`cp-badge cp-${state}`}>{COUNTERPART_BADGE[state]}</span>
+                        state && <span className={`cp-badge cp-${state}`}>{DUE_LABEL[state]}</span>
                       )}
                     </div>
                     <button

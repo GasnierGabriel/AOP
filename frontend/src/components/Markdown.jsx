@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Modal from './Modal';
+import { norm } from '../utils';
 import { loadWikiImage, parseWikiImage } from '../wikiImages';
 
 marked.setOptions({ gfm: true, breaks: true }); // tableaux, listes de tâches ; retour à la ligne = <br>
@@ -38,15 +39,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 // Ancre d'un titre, comme sur Wikipedia / GitHub : « Règlement FSUK » → reglement-fsuk
 // (même règle que l'outil MCP wiki_lire, dans backend/src/mcp/tools.js)
 export function headingAnchor(text) {
-  return (
-    String(text)
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80) || 'section'
-  );
+  return norm(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'section';
 }
 
 const RESERVED_IDS = new Set(['root']); // identifiants déjà utilisés par l'application

@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react';
-import { TASK_STATUSES, assigneeName, dueState } from '../taskConfig';
+import { TASK_STATUS_LABEL, assigneeName, dueState } from '../taskConfig';
 import { blockingTasks, dependentsMap, layoutGraph } from '../taskGraph';
 import { formatDate } from '../utils';
 import Avatar from './Avatar';
-
-const STATUS_LABEL = Object.fromEntries(TASK_STATUSES.map((s) => [s.key, s.label]));
 
 /**
  * Carte des dépendances : les tâches liées par des dépendances, de gauche (à faire d'abord) à droite.
@@ -122,7 +120,7 @@ export default function TaskMap({ tasks, visibleIds, onOpen }) {
                 onBlur={() => setHovered(null)}
               >
                 <span className="task-map-node-head">
-                  <span className="task-map-status">{STATUS_LABEL[t.status]}</span>
+                  <span className="task-map-status">{TASK_STATUS_LABEL[t.status]}</span>
                   {blockers.length > 0 && <span className="task-map-blocked">⛓ bloquée</span>}
                   {t.dueDate && (
                     <span className={`task-map-due ${due ? `task-due-${due}` : ''}`}>{formatDate(t.dueDate)}</span>

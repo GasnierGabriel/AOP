@@ -60,6 +60,17 @@ export function readingMinutes(markdown = '') {
 }
 
 export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-export const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ, fuseau local
+// AAAA-MM-JJ, fuseau local ; today(3) : dans 3 jours
+export const today = (days = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString('sv-SE');
+};
 export const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 export const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+export const euroRoundFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+// Badge d'une échéance (tâche, contrepartie)
+export const DUE_LABEL = { overdue: 'En retard', today: "Aujourd'hui", soon: 'Bientôt' };
+// Date et heure (heure de Paris), ex. date de prise de vue d'une photo
+export const formatDateTime = (value) =>
+  new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
