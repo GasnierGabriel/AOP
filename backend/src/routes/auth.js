@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
-const { query, pool } = require('../db');
+const { limiter } = require('../rateLimit');
+const { query, withTransaction } = require('../db');
 const {
   BLOCKED_EMAIL_DOMAINS,
   BLOCKED_EMAIL_MESSAGE,
@@ -26,6 +26,7 @@ const {
   formatUser,
   getFullMember,
 } = require('../members');
+const { unique } = require('../validation');
 const google = require('../google');
 const mailer = require('../mailer');
 const { hasSponsoringAccess, countUrgentCounterparts } = require('../sponsoring');
@@ -33,18 +34,10 @@ const { hasSponsoringAccess, countUrgentCounterparts } = require('../sponsoring'
 const router = express.Router();
 
 // Limites de débit par adresse IP contre les essais de mots de passe et les abus d'envoi de mails
-const limit = (max, windowMinutes, error) =>
-  rateLimit({
-    windowMs: windowMinutes * 60 * 1000,
-    limit: max,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    handler: (req, res) => res.status(429).json({ error }),
-  });
-const loginLimit = limit(20, 15, 'Trop de tentatives de connexion : réessaie dans quelques minutes.');
-const signupLimit = limit(10, 60, "Trop d'inscriptions depuis cette connexion : réessaie plus tard.");
-const resetMailLimit = limit(5, 15, 'Trop de demandes de réinitialisation : réessaie dans quelques minutes.');
-const resetLimit = limit(30, 15, 'Trop de tentatives : réessaie dans quelques minutes.');
+const loginLimit = limiter(15, 20, 'Trop de tentatives de connexion : réessaie dans quelques minutes.');
+const signupLimit = limiter(60, 10, "Trop d'inscriptions depuis cette connexion : réessaie plus tard.");
+const resetMailLimit = limiter(15, 5, 'Trop de demandes de réinitialisation : réessaie dans quelques minutes.');
+const resetLimit = limiter(15, 30, 'Trop de tentatives : réessaie dans quelques minutes.');
 
 // Le niveau d'accès (1/2) n'est communiqué qu'aux membres du bureau
 function selfView(row) {
@@ -100,10 +93,7 @@ router.post('/signup', signupLimit, async (req, res) => {
   if (error) return res.status(400).json({ error });
 
   const passwordHash = await hashPassword(body.password);
-  const client = await pool.connect();
-  let user;
-  try {
-    await client.query('BEGIN');
+  const user = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `INSERT INTO users (email, password_hash, full_name, linkedin_url, promo)
        VALUES ($1, $2, $3, $4, $5)
@@ -116,18 +106,9 @@ router.post('/signup', signupLimit, async (req, res) => {
         body.promo === undefined ? null : cleanPromo(body.promo),
       ]
     );
-    user = rows[0];
-    await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [user.id]);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+    await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [rows[0].id]);
+    return rows[0];
+  }).catch(unique('Un compte existe déjà avec cet email'));
 
   const token = await issueToken(user.id);
   res.status(201).json({ user: selfView(user), token });
@@ -223,16 +204,11 @@ router.put('/email', authenticateToken, loginLimit, async (req, res) => {
     return res.status(401).json({ error: 'Mot de passe actuel incorrect' });
   }
 
-  try {
-    const { rows } = await query(
-      `UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1 RETURNING ${userColumns()}`,
-      [req.user.id, email.trim().toLowerCase()]
-    );
-    res.json({ user: selfView(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1 RETURNING ${userColumns()}`,
+    [req.user.id, email.trim().toLowerCase()]
+  ).catch(unique('Un compte existe déjà avec cet email'));
+  res.json({ user: selfView(rows[0]) });
 });
 
 // PUT /api/auth/notifications { taskReminders?, weeklyDigest?, taskAssigned?, orders? } — préférences de notification par mail
@@ -287,14 +263,13 @@ const IP_MAX_PER_HOUR = 10; // demandes par adresse IP et par heure
 const FORGOT_MESSAGE =
   'Si un compte existe avec cette adresse, un mail avec un lien de réinitialisation vient de partir. Pense à regarder dans les spams.';
 
-// Limite simple en mémoire par IP (l'API est derrière Caddy, qui transmet l'IP du visiteur)
+// Limite simple en mémoire par IP (req.ip : IP du visiteur transmise par Caddy, cf. « trust proxy » dans index.js)
 const ipHits = new Map();
 function tooManyFromIp(req) {
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
   const now = Date.now();
-  const hits = (ipHits.get(ip) || []).filter((t) => now - t < 3600 * 1000);
+  const hits = (ipHits.get(req.ip) || []).filter((t) => now - t < 3600 * 1000);
   hits.push(now);
-  ipHits.set(ip, hits);
+  ipHits.set(req.ip, hits);
   if (ipHits.size > 5000) ipHits.clear(); // garde-fou mémoire
   return hits.length > IP_MAX_PER_HOUR;
 }
@@ -384,30 +359,20 @@ router.post('/reset-password', resetLimit, async (req, res) => {
   }
   const passwordHash = await hashPassword(password);
 
-  const client = await pool.connect();
-  let userId;
-  try {
-    await client.query('BEGIN');
+  const userId = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT id, user_id FROM password_resets
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() FOR UPDATE`,
       [typeof token === 'string' ? hashToken(token) : '']
     );
-    if (rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(400).json(INVALID_RESET);
-    }
-    userId = rows[0].user_id;
-    await client.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [userId, passwordHash]);
-    await client.query('UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [userId]);
-    await client.query('DELETE FROM auth_tokens WHERE user_id = $1', [userId]); // déconnecte les autres appareils
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+    if (rows.length === 0) return null;
+    const { user_id: id } = rows[0];
+    await client.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [id, passwordHash]);
+    await client.query('UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [id]);
+    await client.query('DELETE FROM auth_tokens WHERE user_id = $1', [id]); // déconnecte les autres appareils
+    return id;
+  });
+  if (!userId) return res.status(400).json(INVALID_RESET);
 
   res.json({ token: await issueToken(userId) });
 });

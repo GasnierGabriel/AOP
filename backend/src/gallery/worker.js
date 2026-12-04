@@ -3,7 +3,6 @@
 //  - au démarrage puis toutes les GALLERY_SYNC_INTERVAL_MINUTES : synchro incrémentale (complète la première fois) ;
 //  - à la demande du bureau : NOTIFY gallery_sync (immédiat), ou gallery_sync_state.sync_requested_at (vérifié chaque minute) ;
 //  - en continu : miniatures manquantes, 2 à la fois.
-try { process.loadEnvFile(); } catch {} // .env facultatif
 const { pool } = require('../db');
 const { runMigrations } = require('../migrations/init');
 const config = require('./config');

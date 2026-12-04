@@ -4,7 +4,7 @@
 // Planifié par ./scheduler.js.
 const { query } = require('../db');
 const mailer = require('../mailer');
-const { TIME_ZONE, frDate } = require('./time');
+const { TIME_ZONE, frDate, firstName } = require('./time');
 
 const KIND = 'task_overdue_todo';
 
@@ -33,7 +33,6 @@ async function overdueTodoByUser() {
 }
 
 function buildMail({ fullName, tasks }) {
-  const firstName = String(fullName || '').split(' ')[0] || 'à toi';
   const n = tasks.length;
   const items = tasks.map((t) => ({
     item: t.title,
@@ -43,7 +42,7 @@ function buildMail({ fullName, tasks }) {
   const { text, html } = mailer.layout({
     title: n > 1 ? `${n} tâches en retard` : 'Une tâche en retard',
     paragraphs: [
-      `Bonjour ${firstName},`,
+      `Bonjour ${firstName(fullName) || 'à toi'},`,
       n > 1
         ? `Ces ${n} tâches dont tu es responsable sont encore dans « À faire » alors que leur échéance est passée :`
         : 'Cette tâche dont tu es responsable est encore dans « À faire » alors que son échéance est passée :',
@@ -58,10 +57,9 @@ function buildMail({ fullName, tasks }) {
   return { subject: `Périclès · ${n > 1 ? `${n} tâches en retard` : '1 tâche en retard'}`, text, html };
 }
 
-// Envoie les relances du jour qui ne l'ont pas encore été ; renvoie un bilan
-async function sendTaskReminders() {
-  if (!mailer.isEnabled()) return { sent: 0, skipped: 'mail non configuré' };
-  const recipients = await overdueTodoByUser();
+// Envoie à chaque destinataire ({ userId, email, today }) le mail mailOf(r), au plus une fois par jour et par sorte
+// (kind) ; renvoie un bilan. Aussi utilisé par le récap du lundi.
+async function sendLogged(kind, recipients, mailOf) {
   let sent = 0;
   const errors = [];
   for (const r of recipients) {
@@ -69,19 +67,25 @@ async function sendTaskReminders() {
     const { rowCount } = await query(
       `INSERT INTO notification_log (user_id, kind, sent_on) VALUES ($1, $2, $3::date)
        ON CONFLICT (user_id, kind, sent_on) DO NOTHING`,
-      [r.userId, KIND, r.today]
+      [r.userId, kind, r.today]
     );
     if (rowCount === 0) continue;
     try {
-      await mailer.sendMail({ to: r.email, ...buildMail(r) });
+      await mailer.sendMail({ to: r.email, ...mailOf(r) });
       sent += 1;
     } catch (err) {
       // Échec : on libère la réservation pour réessayer au prochain passage
-      await query('DELETE FROM notification_log WHERE user_id = $1 AND kind = $2 AND sent_on = $3::date', [r.userId, KIND, r.today]);
+      await query('DELETE FROM notification_log WHERE user_id = $1 AND kind = $2 AND sent_on = $3::date', [r.userId, kind, r.today]);
       errors.push(`${r.email} : ${err.message}`);
     }
   }
   return { sent, recipients: recipients.length, errors };
 }
 
-module.exports = { sendTaskReminders, overdueTodoByUser, buildMail, KIND };
+// Envoie les relances du jour qui ne l'ont pas encore été ; renvoie un bilan
+async function sendTaskReminders() {
+  if (!mailer.isEnabled()) return { sent: 0, skipped: 'mail non configuré' };
+  return sendLogged(KIND, await overdueTodoByUser(), buildMail);
+}
+
+module.exports = { sendTaskReminders, overdueTodoByUser, buildMail, sendLogged, KIND };

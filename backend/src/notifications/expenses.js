@@ -4,7 +4,7 @@
 const { query } = require('../db');
 const mailer = require('../mailer');
 const { STATUS_LABEL, maskIban } = require('../expenses');
-const { frDate } = require('./time');
+const { frDate, firstName } = require('./time');
 const { recipientsFor } = require('../notificationRecipients');
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -23,11 +23,10 @@ const NEXT_STEP = {
 const summary = (r) => ({ item: `${r.reference} · ${r.title}`, note: `${euro.format(Number(r.amount))} · dépense du ${frDate(r.expense_date)}` });
 
 function buildReceiptMail({ report, token }) {
-  const firstName = String(report.submitter_name || '').split(' ')[0] || '';
   const { text, html } = mailer.layout({
     title: 'Note de frais bien reçue',
     paragraphs: [
-      `Bonjour ${firstName},`,
+      `Bonjour ${firstName(report.submitter_name)},`,
       'L’ARECE a bien reçu ta note de frais :',
       summary(report),
       `Remboursement prévu sur le compte ${maskIban(report.iban)} (${report.iban_holder}).`,
@@ -41,8 +40,7 @@ function buildReceiptMail({ report, token }) {
 }
 
 function buildStatusMail({ report, token, note }) {
-  const firstName = String(report.submitter_name || '').split(' ')[0] || '';
-  const paragraphs = [`Bonjour ${firstName},`, `Ta note de frais est maintenant « ${STATUS_LABEL[report.status]} » :`, summary(report), NEXT_STEP[report.status]];
+  const paragraphs = [`Bonjour ${firstName(report.submitter_name)},`, `Ta note de frais est maintenant « ${STATUS_LABEL[report.status]} » :`, summary(report), NEXT_STEP[report.status]];
   if (note) paragraphs.push(`Message du bureau : ${note}`);
   const { text, html } = mailer.layout({
     title: `Note de frais ${STATUS_LABEL[report.status].toLowerCase()}`,
@@ -54,10 +52,9 @@ function buildStatusMail({ report, token, note }) {
 }
 
 function buildBureauMail({ recipient, report, completed, note }) {
-  const firstName = String(recipient.full_name || '').split(' ')[0] || '';
   const who = `${report.submitter_name}${report.is_external ? ' (externe)' : ''}`;
   const paragraphs = [
-    `Bonjour ${firstName},`,
+    `Bonjour ${firstName(recipient.full_name)},`,
     completed ? `${who} a complété sa note de frais :` : `${who} a déposé une note de frais :`,
     summary(report),
   ];

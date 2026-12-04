@@ -21,8 +21,8 @@ function addDays(iso, days) {
 const monthStart = (iso) => `${iso.slice(0, 8)}01`;
 
 // « Marie-Claire Dupont » → « Marie-Claire »
-function firstName(fullName = '') {
-  return String(fullName).trim().split(/\s+/)[0] || '';
+function firstName(fullName) {
+  return String(fullName || '').trim().split(/\s+/)[0] || '';
 }
 
 /**

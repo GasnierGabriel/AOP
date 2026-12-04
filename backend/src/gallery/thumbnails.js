@@ -4,18 +4,16 @@
 const fs = require('fs/promises');
 const path = require('path');
 const config = require('./config');
+const images = require('../images');
 
 const HEIF_TYPES = new Set(['image/heic', 'image/heif']);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-let sharpLib = null;
+// sharp sans cache d'images en mémoire (le worker traite chaque photo une seule fois), 2 fils libvips au plus
 function sharp() {
-  if (!sharpLib) {
-    sharpLib = require('sharp');
-    sharpLib.cache(false); // pas de cache d'images en mémoire : le worker traite chaque photo une seule fois
-    sharpLib.concurrency(2);
-  }
-  return sharpLib;
+  const lib = images.sharp();
+  lib.concurrency(2);
+  return lib;
 }
 
 function thumbPath(driveFileId, size, dir = config.THUMBS_DIR) {
@@ -38,18 +36,13 @@ async function renderThumbs(input, driveFileId, dir = config.THUMBS_DIR) {
   return { width: turned ? meta.height : meta.width, height: turned ? meta.width : meta.height };
 }
 
-async function heicToJpeg(input) {
-  const convert = require('heic-convert');
-  return Buffer.from(await convert({ buffer: input, format: 'JPEG', quality: 0.92 }));
-}
-
 // Original → miniatures, avec repli HEIC
 async function generateThumbs(input, { driveFileId, mimeType }, dir = config.THUMBS_DIR) {
   try {
     return await renderThumbs(input, driveFileId, dir);
   } catch (err) {
     if (!HEIF_TYPES.has(mimeType)) throw err;
-    return renderThumbs(await heicToJpeg(input), driveFileId, dir);
+    return renderThumbs(await images.heicToJpeg(input, 0.92), driveFileId, dir);
   }
 }
 

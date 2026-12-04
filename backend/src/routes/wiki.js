@@ -1,8 +1,8 @@
 // Wiki de l'asso : tous les membres validés lisent, créent et modifient ; chaque version est conservée.
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
-const { query, pool } = require('../db');
-const { parseId } = require('../validation');
+const { limiter } = require('../rateLimit');
+const { query, pool, withTransaction } = require('../db');
+const { parseId, unique } = require('../validation');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const wikiImages = require('../wikiImages');
 const { avatarUrl } = require('../avatars');
@@ -135,19 +135,14 @@ function parseCategoryInput(body = {}, { partial = false } = {}) {
 router.post('/categories', requireBureau, async (req, res) => {
   const { values, error } = parseCategoryInput(req.body);
   if (error) return res.status(400).json({ error });
-  try {
-    const slug = await uniqueSlug(pool, 'wiki_categories', slugify(values.name));
-    const { rows } = await query(
-      `INSERT INTO wiki_categories (name, slug, emoji, description, position)
-       VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), 0) + 1 FROM wiki_categories))
-       RETURNING *`,
-      [values.name, slug, values.emoji ?? null, values.description ?? null]
-    );
-    res.status(201).json({ category: formatCategory({ ...rows[0], page_count: 0 }) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'Une catégorie porte déjà ce nom' });
-    throw err;
-  }
+  const slug = await uniqueSlug(pool, 'wiki_categories', slugify(values.name));
+  const { rows } = await query(
+    `INSERT INTO wiki_categories (name, slug, emoji, description, position)
+     VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), 0) + 1 FROM wiki_categories))
+     RETURNING *`,
+    [values.name, slug, values.emoji ?? null, values.description ?? null]
+  ).catch(unique('Une catégorie porte déjà ce nom'));
+  res.status(201).json({ category: formatCategory({ ...rows[0], page_count: 0 }) });
 });
 
 // PATCH /api/wiki/categories/:id (bureau) — le slug reste stable pour ne pas casser les liens
@@ -157,18 +152,13 @@ router.patch('/categories/:id', requireBureau, async (req, res) => {
   if (error) return res.status(400).json({ error });
   const columns = Object.keys(values); // liste blanche : name, emoji, description
   if (columns.length === 0) return res.status(400).json({ error: 'Rien à modifier' });
-  try {
-    const { rows } = await query(
-      `UPDATE wiki_categories SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')}
-        WHERE id = $1 RETURNING *`,
-      [id, ...columns.map((c) => values[c])]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: 'Catégorie introuvable' });
-    res.json({ category: formatCategory(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'Une catégorie porte déjà ce nom' });
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE wiki_categories SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')}
+      WHERE id = $1 RETURNING *`,
+    [id, ...columns.map((c) => values[c])]
+  ).catch(unique('Une catégorie porte déjà ce nom'));
+  if (rows.length === 0) return res.status(404).json({ error: 'Catégorie introuvable' });
+  res.json({ category: formatCategory(rows[0]) });
 });
 
 // DELETE /api/wiki/categories/:id (bureau) — uniquement si elle ne contient aucune page
@@ -186,13 +176,8 @@ router.delete('/categories/:id', requireBureau, async (req, res) => {
 /* ---------- Images ---------- */
 
 // 60 images par quart d'heure et par membre au plus
-const imageUploadLimit = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+const imageUploadLimit = limiter(15, 60, "Trop d'images envoyées : réessaie dans quelques minutes.", {
   keyGenerator: (req) => `wiki-image-${req.user.id}`,
-  handler: (req, res) => res.status(429).json({ error: "Trop d'images envoyées : réessaie dans quelques minutes." }),
 });
 
 // POST /api/wiki/images — corps : le fichier brut ; en-tête X-Filename (encodé URI) facultatif
@@ -260,13 +245,8 @@ router.post('/pages', async (req, res) => {
   const { values, error } = parsePageInput(req.body);
   if (error) return res.status(400).json({ error });
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    if (!(await categoryExists(client, values.categoryId))) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Catégorie introuvable' });
-    }
+  const slug = await withTransaction(async (client) => {
+    if (!(await categoryExists(client, values.categoryId))) return null;
     const slug = await uniqueSlug(client, 'wiki_pages', slugify(values.title));
     const { rows } = await client.query(
       `INSERT INTO wiki_pages (category_id, title, slug, content, created_by, updated_by)
@@ -277,15 +257,10 @@ router.post('/pages', async (req, res) => {
       'INSERT INTO wiki_revisions (page_id, category_id, title, content, edited_by) VALUES ($1, $2, $3, $4, $5)',
       [rows[0].id, values.categoryId, values.title, values.content, req.user.id]
     );
-    await client.query('COMMIT');
-    res.status(201).json({ page: formatPage(await findPage(slug), { withContent: true }) });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    if (err.code === '23505') return res.status(409).json({ error: 'Conflit de nom de page, réessaie' });
-    throw err;
-  } finally {
-    client.release();
-  }
+    return slug;
+  }).catch(unique('Conflit de nom de page, réessaie'));
+  if (!slug) return res.status(400).json({ error: 'Catégorie introuvable' });
+  res.status(201).json({ page: formatPage(await findPage(slug), { withContent: true }) });
 });
 
 // PUT /api/wiki/pages/:slug { title, categoryId, content, baseUpdatedAt }
@@ -294,9 +269,7 @@ router.put('/pages/:slug', async (req, res) => {
   const { values, error } = parsePageInput(req.body);
   if (error) return res.status(400).json({ error });
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  const r = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT p.*, u.full_name AS updated_by_name FROM wiki_pages p
          LEFT JOIN users u ON u.id = p.updated_by
@@ -304,21 +277,15 @@ router.put('/pages/:slug', async (req, res) => {
       [req.params.slug]
     );
     const page = rows[0];
-    if (!page) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Page introuvable' });
-    }
+    if (!page) return { status: 404, error: 'Page introuvable' };
     if (req.body.baseUpdatedAt && new Date(req.body.baseUpdatedAt).getTime() !== page.updated_at.getTime()) {
-      await client.query('ROLLBACK');
-      return res.status(409).json({
+      return {
+        status: 409,
         error: `${page.updated_by_name || "Quelqu'un"} a modifié cette page pendant que tu l'éditais. Copie ton texte, recharge la page et réintègre tes changements.`,
         code: 'EDIT_CONFLICT',
-      });
+      };
     }
-    if (!(await categoryExists(client, values.categoryId))) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Catégorie introuvable' });
-    }
+    if (!(await categoryExists(client, values.categoryId))) return { status: 400, error: 'Catégorie introuvable' };
 
     const unchanged =
       page.title === values.title && page.content === values.content && page.category_id === values.categoryId;
@@ -333,14 +300,10 @@ router.put('/pages/:slug', async (req, res) => {
         [page.id, values.categoryId, values.title, values.content, req.user.id]
       );
     }
-    await client.query('COMMIT');
-    res.json({ page: formatPage(await findPage(page.slug), { withContent: true }), unchanged });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return { slug: page.slug, unchanged };
+  });
+  if (r.status) return res.status(r.status).json({ error: r.error, code: r.code }); // code (EDIT_CONFLICT) omis du JSON si absent
+  res.json({ page: formatPage(await findPage(r.slug), { withContent: true }), unchanged: r.unchanged });
 });
 
 // DELETE /api/wiki/pages/:slug — auteur de la page ou bureau

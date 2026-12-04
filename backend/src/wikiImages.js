@@ -1,6 +1,7 @@
 // Images du wiki : envoyées depuis l'éditeur, converties en WebP (2000 px max, redressées, sans métadonnées ni GPS)
 // et stockées dans la base (incluses dans les sauvegardes). Servies aux seuls membres connectés.
 const { query } = require('./db');
+const { sharp, isHeic, heicToJpeg } = require('./images');
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 const MAX_SIDE = 2000;
@@ -9,15 +10,6 @@ const MAX_PIXELS = 60 * 1000 * 1000; // garde-fou contre les images démesurées
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Référence d'une image dans le Markdown : /api/wiki/images/<uuid>?w=…&h=…
 const IMAGE_REF_RE = /\/api\/wiki\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\?w=\d+&h=\d+)?/i;
-
-let sharpLib = null;
-const sharp = () => {
-  if (!sharpLib) {
-    sharpLib = require('sharp');
-    sharpLib.cache(false);
-  }
-  return sharpLib;
-};
 
 class ImageError extends Error {}
 
@@ -37,9 +29,8 @@ async function convert(input, filename = '') {
   try {
     return await toWebp(input);
   } catch (err) {
-    const heic = /\.(heic|heif)$/i.test(filename) || input.slice(4, 12).toString('latin1').startsWith('ftyphei');
-    if (!heic) throw new ImageError("Format d'image non reconnu (JPEG, PNG, WebP, GIF, AVIF ou HEIC)");
-    const jpeg = Buffer.from(await require('heic-convert')({ buffer: input, format: 'JPEG', quality: 0.9 }));
+    if (!isHeic(input, filename)) throw new ImageError("Format d'image non reconnu (JPEG, PNG, WebP, GIF, AVIF ou HEIC)");
+    const jpeg = await heicToJpeg(input);
     return toWebp(jpeg);
   }
 }

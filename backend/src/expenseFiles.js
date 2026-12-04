@@ -2,15 +2,7 @@
 // sans métadonnées ni GPS ; HEIC d'iPhone converti) ; les PDF sont gardés tels quels. Stockés dans la base.
 const MAX_SIDE = 2400;
 const MAX_PIXELS = 80 * 1000 * 1000;
-
-let sharpLib = null;
-const sharp = () => {
-  if (!sharpLib) {
-    sharpLib = require('sharp');
-    sharpLib.cache(false);
-  }
-  return sharpLib;
-};
+const { sharp, heicToJpeg } = require('./images');
 
 const toJpeg = (input) =>
   sharp()(input, { failOn: 'none', limitInputPixels: MAX_PIXELS })
@@ -22,13 +14,7 @@ const toJpeg = (input) =>
 /** { name, buffer, kind } → { name, mime, data } prêt à stocker. */
 async function prepareReceipt({ name, buffer, kind }) {
   if (kind === 'application/pdf') return { name, mime: kind, data: buffer };
-  let jpeg;
-  if (kind === 'image/heic') {
-    const decoded = Buffer.from(await require('heic-convert')({ buffer, format: 'JPEG', quality: 0.9 }));
-    jpeg = await toJpeg(decoded);
-  } else {
-    jpeg = await toJpeg(buffer);
-  }
+  const jpeg = await toJpeg(kind === 'image/heic' ? await heicToJpeg(buffer) : buffer);
   return { name: name.replace(/\.(heic|heif|png|webp|jpe?g)$/i, '') + '.jpg', mime: 'image/jpeg', data: jpeg };
 }
 

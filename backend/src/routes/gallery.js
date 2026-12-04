@@ -4,7 +4,7 @@
 const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const { limiter } = require('../rateLimit');
 const { authenticateToken, canViewGallery, canManageGallery, requireGallery } = require('../auth');
 const { parseId } = require('../validation');
 const config = require('../gallery/config');
@@ -61,13 +61,8 @@ function createGalleryRouter({
     next();
   };
 
-  const originalLimit = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 150,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
+  const originalLimit = limiter(15, 150, 'Trop de téléchargements : réessaie dans quelques minutes.', {
     keyGenerator: (req) => `gallery-original-${req.galleryUserId}`,
-    handler: (req, res) => res.status(429).json({ error: 'Trop de téléchargements : réessaie dans quelques minutes.' }),
   });
 
   // GET /photos/:id/thumb?size=sm|lg&exp&u&sig — miniature depuis le volume du serveur

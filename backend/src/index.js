@@ -1,8 +1,6 @@
-try { process.loadEnvFile(); } catch {} // .env facultatif (dev hors Docker) : les variables déjà définies priment
-
+const { pool } = require('./db'); // en premier : charge le .env facultatif (dev hors Docker), les variables déjà définies priment
 const express = require('express');
 const cors = require('cors');
-const { pool } = require('./db');
 const { runMigrations } = require('./migrations/init');
 const authRoutes = require('./routes/auth');
 const googleRoutes = require('./routes/google');

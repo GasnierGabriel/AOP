@@ -11,6 +11,13 @@ test('date du jour à Paris, y compris autour de minuit UTC', () => {
   assert.equal(accueil.parisDate(new Date('2026-07-31T22:30:00Z')), '2026-08-01'); // heure d'été (UTC+2)
 });
 
+test('heure de Paris (exports quotidiens, notifications), y compris minuit et heure d’été', () => {
+  const { parisParts } = require('../src/notifications/time');
+  assert.equal(parisParts(new Date('2026-12-01T05:30:00Z')).hour, 6);
+  assert.equal(parisParts(new Date('2026-11-30T23:30:00Z')).hour, 0); // minuit : 0, pas 24
+  assert.equal(parisParts(new Date('2026-07-31T04:10:00Z')).hour, 6); // UTC+2
+});
+
 test('ajout de jours et début de mois', () => {
   assert.equal(accueil.addDays('2026-12-30', 3), '2027-01-02');
   assert.equal(accueil.addDays('2028-02-28', 1), '2028-02-29');
@@ -23,6 +30,7 @@ test('prénom tiré du nom complet', () => {
   assert.equal(accueil.firstName('  Léo   Martin '), 'Léo');
   assert.equal(accueil.firstName(''), '');
   assert.equal(accueil.firstName(undefined), '');
+  assert.equal(accueil.firstName(null), ''); // nom absent (ex : note de frais d'un membre) : pas de « null »
 });
 
 test('blocs autorisés selon le profil', () => {

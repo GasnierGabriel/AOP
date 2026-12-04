@@ -86,6 +86,12 @@ test('trésorerie : compte par id ou nom, compte unique implicite, rattachements
   assert.throws(() => linkIds({ categorie: 'Voyage' }, data), /introuvable/);
 });
 
+test('arguments d’un outil → corps de l’API : seulement les champs fournis (null compris)', () => {
+  const { pick } = require('../src/mcp/tools');
+  assert.deepEqual(pick({ titre: 'x', echeance: null, statut: undefined }, { titre: 'title', statut: 'status', echeance: 'dueDate' }), { title: 'x', dueDate: null });
+  assert.deepEqual(pick({}, { titre: 'title' }), {});
+});
+
 test('notes de frais : vue du membre et vue du bureau, jamais d’IBAN complet', () => {
   const { expenseView } = require('../src/mcp/tools');
   const r = {

@@ -1,6 +1,6 @@
 // Historique du sponsoring des saisons passées : lecture pour la page « Historique » et import idempotent
 // depuis un fichier JSON (reconstitué depuis le Drive ; jamais versionné car il contient des coordonnées).
-const { query, pool } = require('./db');
+const { query, withTransaction } = require('./db');
 
 const STATUSES = ['signed', 'negotiation', 'contacted', 'declined', 'to_contact'];
 const CONTRIBUTIONS = ['money', 'material', 'service', 'mixed'];
@@ -119,9 +119,7 @@ async function importHistory(data) {
   for (const [code] of seasonEntries) if (!SEASON_RE.test(code)) throw new Error(`Code de saison invalide : ${code}`);
   const codes = new Set(seasonEntries.map(([code]) => code));
   const entries = (data?.entries || []).map((e) => parseEntry(e, codes));
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  return withTransaction(async (client) => {
     for (const [code, s] of seasonEntries) {
       await client.query(
         `INSERT INTO sponsor_history_seasons (code, label, period, sources, notes) VALUES ($1, $2, $3, $4, $5)
@@ -152,14 +150,8 @@ async function importHistory(data) {
       if (rows[0].inserted) inserted += 1;
       else updated += 1;
     }
-    await client.query('COMMIT');
     return { seasons: seasonEntries.length, inserted, updated };
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 module.exports = { parseEntry, seasonStats, listHistory, importHistory };

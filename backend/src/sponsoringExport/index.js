@@ -2,13 +2,11 @@
 const { query } = require('../db');
 const config = require('./config');
 const { createExporter } = require('./exporter');
+const { parisDate: parisToday } = require('../accueil');
+const { parisParts } = require('../notifications/time');
 
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || 'http://localhost').replace(/\/+$/, '');
-
-const parisToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(now);
-const parisHour = (now = new Date()) =>
-  Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(now));
 
 let exporter = null;
 let running = null; // export en cours (promesse) : jamais deux à la fois
@@ -82,7 +80,7 @@ async function exportStatus() {
 
 // Export automatique dû : après l'heure prévue, pas encore réussi aujourd'hui, moins de MAX_AUTO_ATTEMPTS échecs
 async function autoExportDue(now = new Date()) {
-  if (parisHour(now) < config.HOUR) return false;
+  if (parisParts(now).hour < config.HOUR) return false;
   const { rows } = await query(
     `SELECT COUNT(*) FILTER (WHERE status = 'ok')::int AS ok,
             COUNT(*) FILTER (WHERE status = 'error' AND trigger = 'auto')::int AS failed
@@ -108,4 +106,4 @@ function startSponsoringExportScheduler({ loadSponsors }) {
   setInterval(tick, CHECK_EVERY_MS).unref();
 }
 
-module.exports = { runExport, exportStatus, isRunning, autoExportDue, startSponsoringExportScheduler, parisToday };
+module.exports = { runExport, exportStatus, isRunning, autoExportDue, startSponsoringExportScheduler };

@@ -3,7 +3,6 @@
 //   node src/scripts/task-reminders.js --envoyer          → envoie maintenant les relances du jour pas encore parties
 //   node src/scripts/task-reminders.js --recap            → récap du lundi : qui le recevrait, avec quoi
 //   node src/scripts/task-reminders.js --recap --envoyer  → envoie maintenant le récap (une fois par jour et par personne)
-try { process.loadEnvFile(); } catch {} // .env facultatif
 const { pool } = require('../db');
 const { overdueTodoByUser, sendTaskReminders, buildMail } = require('../notifications/taskReminders');
 const { buildDigests, sendWeeklyDigest } = require('../notifications/weeklyDigest');

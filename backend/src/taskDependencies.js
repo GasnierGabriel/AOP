@@ -2,7 +2,9 @@
 // validation de la liste envoyée et détection des boucles (A → B → A), interdites.
 const MAX_DEPENDENCIES = 20;
 
-class DependencyError extends Error {}
+class DependencyError extends Error {
+  status = 400; // boucle, tâche disparue : renvoyée telle quelle (400) par le gestionnaire d'erreurs global
+}
 
 /** Liste d'identifiants de tâches dont dépend une tâche : entiers positifs, sans doublon, 20 au plus. */
 function parseDependsOn(value) {
@@ -45,9 +47,4 @@ function findCycle(edges, taskId, dependsOn) {
   return walk(taskId, [taskId]);
 }
 
-/** Tâche bloquée : pas encore faite, et au moins une tâche dont elle dépend n'est pas faite. */
-function isBlocked(task, statusById) {
-  return task.status !== 'done' && (task.dependsOn || []).some((id) => statusById.get(id) && statusById.get(id) !== 'done');
-}
-
-module.exports = { MAX_DEPENDENCIES, DependencyError, parseDependsOn, findCycle, isBlocked };
+module.exports = { MAX_DEPENDENCIES, DependencyError, parseDependsOn, findCycle };
