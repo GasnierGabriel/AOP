@@ -4,7 +4,7 @@
 //  - Membres : déposer leurs notes et suivre les leurs.
 //  - Bureau : toutes les notes, IBAN complet, changement de statut (mail au demandeur), dépense en trésorerie.
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const { limiter } = require('../rateLimit');
 const { query, withTransaction } = require('../db');
 const { parseId, text, optionalId } = require('../validation');
 const { authenticateToken, requireMember } = require('../auth');
@@ -25,15 +25,6 @@ const { recipientsRoutes } = require('../notificationRecipients');
 
 const router = express.Router();
 
-const limiter = (windowMinutes, limit, message, options = {}) =>
-  rateLimit({
-    windowMs: windowMinutes * 60 * 1000,
-    limit,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    ...options,
-    handler: (req, res) => res.status(429).json({ error: message }),
-  });
 // Formulaire public : 5 notes acceptées par heure et par connexion (une erreur de saisie ne compte pas), et 30 essais
 const publicSubmitLimit = limiter(60, 5, 'Trop de notes de frais envoyées depuis cette connexion : réessaie dans une heure.', {
   skipFailedRequests: true,

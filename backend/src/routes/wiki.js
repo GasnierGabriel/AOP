@@ -1,6 +1,6 @@
 // Wiki de l'asso : tous les membres validés lisent, créent et modifient ; chaque version est conservée.
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const { limiter } = require('../rateLimit');
 const { query, pool, withTransaction } = require('../db');
 const { parseId, unique } = require('../validation');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
@@ -176,13 +176,8 @@ router.delete('/categories/:id', requireBureau, async (req, res) => {
 /* ---------- Images ---------- */
 
 // 60 images par quart d'heure et par membre au plus
-const imageUploadLimit = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+const imageUploadLimit = limiter(15, 60, "Trop d'images envoyées : réessaie dans quelques minutes.", {
   keyGenerator: (req) => `wiki-image-${req.user.id}`,
-  handler: (req, res) => res.status(429).json({ error: "Trop d'images envoyées : réessaie dans quelques minutes." }),
 });
 
 // POST /api/wiki/images — corps : le fichier brut ; en-tête X-Filename (encodé URI) facultatif

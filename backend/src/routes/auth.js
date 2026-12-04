@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const { limiter } = require('../rateLimit');
 const { query, withTransaction } = require('../db');
 const {
   BLOCKED_EMAIL_DOMAINS,
@@ -34,18 +34,10 @@ const { hasSponsoringAccess, countUrgentCounterparts } = require('../sponsoring'
 const router = express.Router();
 
 // Limites de débit par adresse IP contre les essais de mots de passe et les abus d'envoi de mails
-const limit = (max, windowMinutes, error) =>
-  rateLimit({
-    windowMs: windowMinutes * 60 * 1000,
-    limit: max,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    handler: (req, res) => res.status(429).json({ error }),
-  });
-const loginLimit = limit(20, 15, 'Trop de tentatives de connexion : réessaie dans quelques minutes.');
-const signupLimit = limit(10, 60, "Trop d'inscriptions depuis cette connexion : réessaie plus tard.");
-const resetMailLimit = limit(5, 15, 'Trop de demandes de réinitialisation : réessaie dans quelques minutes.');
-const resetLimit = limit(30, 15, 'Trop de tentatives : réessaie dans quelques minutes.');
+const loginLimit = limiter(15, 20, 'Trop de tentatives de connexion : réessaie dans quelques minutes.');
+const signupLimit = limiter(60, 10, "Trop d'inscriptions depuis cette connexion : réessaie plus tard.");
+const resetMailLimit = limiter(15, 5, 'Trop de demandes de réinitialisation : réessaie dans quelques minutes.');
+const resetLimit = limiter(15, 30, 'Trop de tentatives : réessaie dans quelques minutes.');
 
 // Le niveau d'accès (1/2) n'est communiqué qu'aux membres du bureau
 function selfView(row) {
@@ -271,14 +263,13 @@ const IP_MAX_PER_HOUR = 10; // demandes par adresse IP et par heure
 const FORGOT_MESSAGE =
   'Si un compte existe avec cette adresse, un mail avec un lien de réinitialisation vient de partir. Pense à regarder dans les spams.';
 
-// Limite simple en mémoire par IP (l'API est derrière Caddy, qui transmet l'IP du visiteur)
+// Limite simple en mémoire par IP (req.ip : IP du visiteur transmise par Caddy, cf. « trust proxy » dans index.js)
 const ipHits = new Map();
 function tooManyFromIp(req) {
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
   const now = Date.now();
-  const hits = (ipHits.get(ip) || []).filter((t) => now - t < 3600 * 1000);
+  const hits = (ipHits.get(req.ip) || []).filter((t) => now - t < 3600 * 1000);
   hits.push(now);
-  ipHits.set(ip, hits);
+  ipHits.set(req.ip, hits);
   if (ipHits.size > 5000) ipHits.clear(); // garde-fou mémoire
   return hits.length > IP_MAX_PER_HOUR;
 }

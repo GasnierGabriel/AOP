@@ -1,5 +1,5 @@
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const { limiter } = require('../rateLimit');
 const avatars = require('../avatars');
 const { ImageError } = require('../wikiImages');
 const { query } = require('../db');
@@ -304,13 +304,8 @@ router.delete('/members/:id/tags/:tagId', requireBureau, async (req, res) => {
 
 // PUT /api/annuaire/profile — mise à jour de sa propre bio / ses réalisations / sa promo
 // POST /api/annuaire/profile/avatar — ma photo de profil (fichier brut, en-tête X-Filename facultatif)
-const avatarUploadLimit = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+const avatarUploadLimit = limiter(15, 20, 'Trop d’envois de photo : réessaie dans quelques minutes.', {
   keyGenerator: (req) => `avatar-${req.user.id}`,
-  handler: (req, res) => res.status(429).json({ error: 'Trop d’envois de photo : réessaie dans quelques minutes.' }),
 });
 router.post(
   '/profile/avatar',
