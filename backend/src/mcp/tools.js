@@ -35,6 +35,10 @@ const ok = (data) =>
 const withImages = (data, images) => ({ data, [IMAGES]: images.filter((i) => i.image) });
 const fail = (message) => ({ content: [{ type: 'text', text: message }], isError: true });
 
+// Arguments d'un outil → corps de l'API, d'après { argument: 'champ' } : seulement ceux fournis
+const pick = (args, fields) =>
+  Object.fromEntries(Object.entries(fields).filter(([arg]) => args[arg] !== undefined).map(([arg, field]) => [field, args[arg]]));
+
 function client(token) {
   return async function call(method, path, body) {
     const res = await fetch(`${API}${path}`, {
@@ -43,7 +47,7 @@ function client(token) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = res.status === 204 ? null : await res.json().catch(() => null);
-    if (!res.ok) throw new ToolError(data?.error || `Erreur ${res.status}`);
+    if (!res.ok) throw Object.assign(new ToolError(data?.error || `Erreur ${res.status}`), { status: res.status });
     return data;
   };
 }
@@ -393,13 +397,8 @@ function buildServer({ token, me }) {
 
   // Champs communs à la création et à la modification → corps de l'API
   async function taskBody(args, data, current = null) {
-    const body = {};
+    const body = pick(args, { titre: 'title', contexte: 'context', statut: 'status', priorite: 'priority', echeance: 'dueDate' });
     const notes = [];
-    if (args.titre !== undefined) body.title = args.titre;
-    if (args.contexte !== undefined) body.context = args.contexte;
-    if (args.statut !== undefined) body.status = args.statut;
-    if (args.priorite !== undefined) body.priority = args.priorite;
-    if (args.echeance !== undefined) body.dueDate = args.echeance;
     if (args.pole !== undefined) body.poleId = args.pole === null ? null : findByName(data.poles, args.pole, 'Pôle').id;
     if (args.responsables !== undefined) {
       const resolved = resolvePeople(args.responsables, data.members, me);
@@ -517,14 +516,10 @@ function buildServer({ token, me }) {
   // Page désignée par son identifiant (slug) ou, à défaut, par son titre exact ou partiel s'il est unique
   async function resolvePage(ref) {
     const slug = String(ref).trim();
-    const direct = await fetch(`${API}/wiki/pages/${encodeURIComponent(slug)}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const direct = await call('GET', `/wiki/pages/${encodeURIComponent(slug)}`).catch((err) => {
+      if (err.status !== 404) throw err;
     });
-    if (direct.ok) return (await direct.json()).page;
-    if (direct.status !== 404) {
-      const data = await direct.json().catch(() => null);
-      throw new ToolError(data?.error || `Erreur ${direct.status}`);
-    }
+    if (direct) return direct.page;
     const { pages } = await call('GET', `/wiki/pages?q=${encodeURIComponent(slug)}&tri=titre`);
     const n = norm(slug);
     const exact = pages.filter((p) => norm(p.title) === n);
@@ -714,7 +709,7 @@ function buildServer({ token, me }) {
     })
   );
 
-  registerOrderTools(server, call, RO, RW);
+  registerOrderTools(server, call, RO, RW, me);
   registerExpenseTools(server, call, RO, RW, me);
   if (me.canGallery) registerGalleryTools(server, call, RO);
   if (me.isBureau) registerTreasuryTools(server, call, RO, RW);
@@ -784,16 +779,11 @@ function buildServer({ token, me }) {
   };
 
   async function sponsorBody(args) {
-    const body = {};
+    const body = pick(args, {
+      nom: 'name', statut: 'status', type_apport: 'contributionType', montant: 'amount', detail_apport: 'contributionDetails',
+      site_web: 'website', relance: 'nextActionDate', notes: 'notes',
+    });
     const notes = [];
-    if (args.nom !== undefined) body.name = args.nom;
-    if (args.statut !== undefined) body.status = args.statut;
-    if (args.type_apport !== undefined) body.contributionType = args.type_apport;
-    if (args.montant !== undefined) body.amount = args.montant;
-    if (args.detail_apport !== undefined) body.contributionDetails = args.detail_apport;
-    if (args.site_web !== undefined) body.website = args.site_web;
-    if (args.relance !== undefined) body.nextActionDate = args.relance;
-    if (args.notes !== undefined) body.notes = args.notes;
     if (args.rang !== undefined) {
       if (args.rang === null) body.tierId = null;
       else {
@@ -1151,7 +1141,7 @@ function orderView(o, carriers) {
   return view;
 }
 
-function registerOrderTools(server, call, RO, RW) {
+function registerOrderTools(server, call, RO, RW, me) {
   const load = () => call('GET', '/commandes');
   const statusKey = z.enum(['requested', 'pending', 'ordered', 'delivered', 'cancelled']);
   const statusHelp = 'requested = Demandée, pending = En attente, ordered = Commandée, delivered = Livrée, cancelled = Annulée';
@@ -1165,15 +1155,10 @@ function registerOrderTools(server, call, RO, RW) {
     details: z.string().max(5000).nullable().optional().describe('Pourquoi, références exactes, alternatives'),
   };
   async function requestBody(args, poles) {
-    const body = {};
-    if (args.article !== undefined) body.title = args.article;
-    if (args.fournisseur !== undefined) body.supplier = args.fournisseur;
-    if (args.lien !== undefined) body.url = args.lien;
-    if (args.quantite !== undefined) body.quantity = args.quantite;
-    if (args.montant_estime !== undefined) body.estimatedAmount = args.montant_estime;
+    const body = pick(args, {
+      article: 'title', fournisseur: 'supplier', lien: 'url', quantite: 'quantity', montant_estime: 'estimatedAmount', pour_le: 'neededBy', details: 'details',
+    });
     if (args.pole !== undefined) body.poleId = args.pole === null ? null : findByName(poles, args.pole, 'Pôle').id;
-    if (args.pour_le !== undefined) body.neededBy = args.pour_le;
-    if (args.details !== undefined) body.details = args.details;
     return body;
   }
 
@@ -1192,11 +1177,11 @@ function registerOrderTools(server, call, RO, RW) {
       annotations: RO,
     },
     handler(async ({ statut = 'en_cours', mes_demandes, pole, recherche, limite = 50 }) => {
-      const [{ orders, poles, carriers }, me] = await Promise.all([load(), mes_demandes ? call('GET', '/auth/me') : null]);
+      const { orders, poles, carriers } = await load();
       let list = orders;
       if (statut === 'en_cours') list = list.filter((o) => ORDER_OPEN.includes(o.status));
       else if (statut !== 'toutes') list = list.filter((o) => o.status === statut);
-      if (mes_demandes) list = list.filter((o) => o.requestedBy?.id === me.user.id);
+      if (mes_demandes) list = list.filter((o) => o.requestedBy?.id === me.id);
       if (pole) list = list.filter((o) => o.pole?.id === findByName(poles, pole, 'Pôle').id);
       if (recherche) {
         const q = norm(recherche);
@@ -1273,14 +1258,13 @@ function registerOrderTools(server, call, RO, RW) {
       const current = orders.find((o) => o.id === id);
       if (!current) throw new ToolError(`Commande ${id} introuvable`);
       if (!current.canEdit) throw new ToolError(`Seuls le demandeur (${current.requestedBy?.fullName || 'inconnu'}) et le bureau peuvent modifier cette commande`);
-      const body = await requestBody(args, poles);
-      if (args.statut !== undefined) body.status = args.statut;
-      if (args.numero_commande !== undefined) body.orderReference = args.numero_commande;
-      if (args.transporteur !== undefined) body.carrier = args.transporteur;
-      if (args.numero_suivi !== undefined) body.trackingNumber = args.numero_suivi;
-      if (args.livraison_prevue !== undefined) body.expectedDelivery = args.livraison_prevue;
-      if (args.montant_paye !== undefined) body.finalAmount = args.montant_paye;
-      if (args.message !== undefined) body.note = args.message;
+      const body = {
+        ...(await requestBody(args, poles)),
+        ...pick(args, {
+          statut: 'status', numero_commande: 'orderReference', transporteur: 'carrier', numero_suivi: 'trackingNumber',
+          livraison_prevue: 'expectedDelivery', montant_paye: 'finalAmount', message: 'note',
+        }),
+      };
       if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
       const { order } = await call('PATCH', `/commandes/${id}`, body);
       return { modifiee: orderView(order, carriers) };
@@ -1320,12 +1304,17 @@ function registerExpenseTools(server, call, RO, RW, me) {
   const loadMine = async () => (await call('GET', '/notes-de-frais/mes-notes')).reports;
   const loadAll = async () => (await call('GET', '/notes-de-frais')).reports;
   // Note désignée par son id ou sa référence (NDF-2026-0004), parmi celles que le membre peut voir
-  async function findReport(ref) {
-    const list = me.isBureau ? await loadAll() : await loadMine();
+  // mineOnly : parmi les notes du membre seulement, même au bureau (compléter sa propre note)
+  async function findReport(ref, mineOnly = false) {
+    const list = me.isBureau && !mineOnly ? await loadAll() : await loadMine();
     const key = String(ref).trim().toUpperCase();
     const r = list.find((x) => x.id === Number(ref) || x.reference.toUpperCase() === key);
-    if (!r) throw new ToolError(`Note de frais « ${ref} » introuvable${me.isBureau ? '' : ' parmi les tiennes'}`);
-    return r;
+    if (r) return r;
+    throw new ToolError(
+      mineOnly
+        ? `Note de frais « ${ref} » introuvable parmi tes notes : seul le demandeur peut la compléter`
+        : `Note de frais « ${ref} » introuvable${me.isBureau ? '' : ' parmi les tiennes'}`
+    );
   }
   const ref = z.union([z.number().int().positive(), z.string().min(1).max(30)]).describe('Id ou référence (ex : NDF-2026-0004)');
 
@@ -1398,10 +1387,7 @@ function registerExpenseTools(server, call, RO, RW, me) {
       annotations: RW,
     },
     handler(async ({ note, message }) => {
-      const mine = await loadMine();
-      const key = String(note).trim().toUpperCase();
-      const r = mine.find((x) => x.id === Number(note) || x.reference.toUpperCase() === key);
-      if (!r) throw new ToolError(`Note de frais « ${note} » introuvable parmi tes notes : seul le demandeur peut la compléter`);
+      const r = await findReport(note, true);
       if (r.status !== 'needs_info') throw new ToolError(`La note ${r.reference} est « ${EXPENSE_STATUS[r.status]} » : elle n’attend pas de complément`);
       const { report } = await call('POST', `/notes-de-frais/${r.id}/completer`, { message });
       return { completee: expenseView(report) };
@@ -1469,10 +1455,9 @@ const refMaps = (data) => ({
 });
 
 // Compte désigné par id ou nom ; facultatif s'il n'y a qu'un compte actif
-function findAccount(accounts, ref, { required = true } = {}) {
+function findAccount(accounts, ref) {
   const active = accounts.filter((a) => !a.archived);
   if (ref === undefined || ref === null || ref === '') {
-    if (!required) return null;
     if (active.length === 1) return active[0];
     throw new ToolError(
       active.length ? `Précise le compte : ${active.map((a) => a.name).join(', ')}` : 'Aucun compte : le bureau doit d’abord créer un compte dans Périclès (Trésorerie › Comptes)'
@@ -1700,17 +1685,13 @@ function registerTreasuryTools(server, call, RO, RW) {
       const data = await load();
       const current = data.operations.find((o) => o.id === id);
       if (!current) throw new ToolError(`Opération ${id} introuvable`);
-      const body = { ...linkIds(args, data) };
+      const body = { ...linkIds(args, data), ...pick(args, { date: 'date', libelle: 'label', pointee: 'reconciled', notes: 'notes' }) };
       if (args.compte !== undefined) body.accountId = findAccount(data.accounts, args.compte).id;
-      if (args.date !== undefined) body.date = args.date;
-      if (args.libelle !== undefined) body.label = args.libelle;
       if (args.montant !== undefined || args.sens !== undefined) {
         const montant = args.montant ?? Math.abs(current.amount);
         const sens = args.sens ?? (current.amount > 0 ? 'entree' : 'sortie');
         body.amount = sens === 'sortie' ? -montant : montant;
       }
-      if (args.pointee !== undefined) body.reconciled = args.pointee;
-      if (args.notes !== undefined) body.notes = args.notes;
       if (Object.keys(body).length === 0) throw new ToolError('Aucun champ à modifier');
       const { operation, accounts } = await call('PATCH', `/tresorerie/operations/${id}`, body);
       return {
@@ -1752,4 +1733,4 @@ function registerTreasuryTools(server, call, RO, RW) {
   );
 }
 
-module.exports = { buildServer, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView, expenseView };
+module.exports = { buildServer, pick, albumPaths, wikiImages, findTask, dependsOnList, taskView, findAccount, linkIds, operationView, orderView, expenseView };
