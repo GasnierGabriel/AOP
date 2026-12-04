@@ -89,7 +89,6 @@ body {
 #root {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
   min-height: 100dvh; /* mobile : hauteur réelle, barre d'adresse comprise */
 }
 
@@ -203,7 +202,6 @@ a:hover {
   top: 0;
   z-index: 20;
   background: rgba(0, 15, 46, 0.85);
-  -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 .navbar-inner {
@@ -282,7 +280,6 @@ a:hover {
   flex-direction: column;
   flex-shrink: 0;
   width: var(--sidebar-width);
-  height: calc(100vh - var(--navbar-height));
   height: calc(100dvh - var(--navbar-height));
   overflow-x: hidden;
   overflow-y: auto;
@@ -691,7 +688,7 @@ select.filter { width: auto; padding-right: 10px; }
 }
 .results-actions { display: flex; align-items: center; gap: 8px; }
 /* overflow: clip (et non hidden) : coins arrondis sans créer de zone de défilement, l'en-tête peut donc coller */
-.card.directory { padding: 0; overflow: hidden; overflow: clip; }
+.card.directory { padding: 0; overflow: clip; }
 .directory-table {
   width: 100%;
   border-collapse: collapse;
@@ -1227,7 +1224,6 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 .modal {
   width: calc(100% - 32px);
   max-width: 480px;
-  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   margin: auto;
   overflow-y: auto;
@@ -2265,7 +2261,6 @@ summary:focus-visible,
   flex-direction: column;
   height: 100%;
   padding: 0;
-  overflow: hidden;
   overflow: clip;
   color: var(--text);
   transition: transform 0.2s, box-shadow 0.2s;
@@ -2539,7 +2534,6 @@ summary:focus-visible,
   display: flex;
   flex-direction: column;
   padding: 0;
-  overflow: hidden;
   overflow: clip;
   transition: transform 0.2s, box-shadow 0.2s;
 }

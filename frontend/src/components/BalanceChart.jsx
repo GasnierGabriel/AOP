@@ -34,7 +34,7 @@ export default function BalanceChart({ points, title }) {
 
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    if (!el) return undefined;
     const ro = new ResizeObserver(([entry]) => setWidth(Math.max(280, Math.round(entry.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();

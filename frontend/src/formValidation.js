@@ -6,13 +6,7 @@ const flagged = new WeakSet();
 
 function syncAria(el) {
   if (!el?.matches?.(FIELDS)) return;
-  let invalid;
-  try {
-    invalid = el.matches(':user-invalid');
-  } catch {
-    return; // navigateur trop ancien : on garde le comportement natif
-  }
-  if (invalid) {
+  if (el.matches(':user-invalid')) {
     el.setAttribute('aria-invalid', 'true');
     flagged.add(el);
   } else if (flagged.has(el)) {
