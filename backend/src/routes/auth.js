@@ -26,6 +26,7 @@ const {
   formatUser,
   getFullMember,
 } = require('../members');
+const { unique } = require('../validation');
 const google = require('../google');
 const mailer = require('../mailer');
 const { hasSponsoringAccess, countUrgentCounterparts } = require('../sponsoring');
@@ -100,30 +101,22 @@ router.post('/signup', signupLimit, async (req, res) => {
   if (error) return res.status(400).json({ error });
 
   const passwordHash = await hashPassword(body.password);
-  let user;
-  try {
-    user = await withTransaction(async (client) => {
-      const { rows } = await client.query(
-        `INSERT INTO users (email, password_hash, full_name, linkedin_url, promo)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING ${userColumns()}`,
-        [
-          body.email.trim().toLowerCase(),
-          passwordHash,
-          body.fullName.trim(),
-          cleanLinkedin(body.linkedinUrl),
-          body.promo === undefined ? null : cleanPromo(body.promo),
-        ]
-      );
-      await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [rows[0].id]);
-      return rows[0];
-    });
-  } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
-    }
-    throw err;
-  }
+  const user = await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO users (email, password_hash, full_name, linkedin_url, promo)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING ${userColumns()}`,
+      [
+        body.email.trim().toLowerCase(),
+        passwordHash,
+        body.fullName.trim(),
+        cleanLinkedin(body.linkedinUrl),
+        body.promo === undefined ? null : cleanPromo(body.promo),
+      ]
+    );
+    await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [rows[0].id]);
+    return rows[0];
+  }).catch(unique('Un compte existe déjà avec cet email'));
 
   const token = await issueToken(user.id);
   res.status(201).json({ user: selfView(user), token });
@@ -219,16 +212,11 @@ router.put('/email', authenticateToken, loginLimit, async (req, res) => {
     return res.status(401).json({ error: 'Mot de passe actuel incorrect' });
   }
 
-  try {
-    const { rows } = await query(
-      `UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1 RETURNING ${userColumns()}`,
-      [req.user.id, email.trim().toLowerCase()]
-    );
-    res.json({ user: selfView(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1 RETURNING ${userColumns()}`,
+    [req.user.id, email.trim().toLowerCase()]
+  ).catch(unique('Un compte existe déjà avec cet email'));
+  res.json({ user: selfView(rows[0]) });
 });
 
 // PUT /api/auth/notifications { taskReminders?, weeklyDigest?, taskAssigned?, orders? } — préférences de notification par mail

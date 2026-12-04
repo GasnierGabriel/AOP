@@ -25,4 +25,9 @@ function optionalText(value, max) {
   return text.length <= max ? text : undefined;
 }
 
-module.exports = { parseId, isValidDate, optionalText };
+// .catch(unique('…')) : violation d'unicité (23505) → 409 { error: message } via le gestionnaire global ; autre erreur relancée
+const unique = (message) => (err) => {
+  throw err.code === '23505' ? Object.assign(new Error(message), { status: 409 }) : err;
+};
+
+module.exports = { parseId, isValidDate, optionalText, unique };

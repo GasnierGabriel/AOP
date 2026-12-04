@@ -1,7 +1,7 @@
 // Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
 const express = require('express');
 const { query, withTransaction } = require('../db');
-const { parseId, isValidDate, optionalText } = require('../validation');
+const { parseId, isValidDate, optionalText, unique } = require('../validation');
 const { authenticateToken } = require('../auth');
 const { SPONSORING_TAG, requireSponsoring } = require('../sponsoring');
 const sponsoringExport = require('../sponsoringExport');
@@ -296,7 +296,7 @@ async function saveCounterparts(client, sponsorId, items, userId) {
   }
 }
 
-const NAME_TAKEN = { error: 'Un partenaire porte déjà ce nom' };
+const NAME_TAKEN = unique('Un partenaire porte déjà ce nom');
 
 async function sendSponsor(res, id, status = 200) {
   const { rows } = await query(`${SELECT_SPONSORS} WHERE s.id = $1`, [id]);
@@ -354,23 +354,18 @@ router.post('/sponsors', async (req, res) => {
 
   values.created_by = req.user.id;
   const columns = Object.keys(values);
-  try {
-    const id = await withTransaction(async (client) => {
-      const { rows } = await client.query(
-        `INSERT INTO sponsors (${columns.join(', ')})
-         VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})
-         RETURNING id`,
-        columns.map((c) => values[c])
-      );
-      if (contacts) await saveContacts(client, rows[0].id, contacts);
-      if (counterparts) await saveCounterparts(client, rows[0].id, counterparts, req.user.id);
-      return rows[0].id;
-    });
-    await sendSponsor(res, id, 201);
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(NAME_TAKEN);
-    throw err;
-  }
+  const id = await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO sponsors (${columns.join(', ')})
+       VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})
+       RETURNING id`,
+      columns.map((c) => values[c])
+    );
+    if (contacts) await saveContacts(client, rows[0].id, contacts);
+    if (counterparts) await saveCounterparts(client, rows[0].id, counterparts, req.user.id);
+    return rows[0].id;
+  }).catch(NAME_TAKEN);
+  await sendSponsor(res, id, 201);
 });
 
 // PATCH /api/sponsoring/sponsors/:id — modification (champs présents uniquement)
@@ -390,23 +385,18 @@ router.patch('/sponsors/:id', async (req, res) => {
   const finalTier = 'tier_id' in values ? values.tier_id : current[0].tier_id;
   if (finalStatus === 'signed' && !finalTier) return res.status(400).json(TIER_REQUIRED);
 
-  try {
-    const found = await withTransaction(async (client) => {
-      const { rowCount } = await client.query(
-        `UPDATE sponsors SET ${columns.map((c, i) => `${c} = $${i + 2}, `).join('')}updated_at = NOW()
-          WHERE id = $1`,
-        [id, ...columns.map((c) => values[c])]
-      );
-      if (rowCount > 0 && contacts) await saveContacts(client, id, contacts);
-      if (rowCount > 0 && counterparts) await saveCounterparts(client, id, counterparts, req.user.id);
-      return rowCount > 0;
-    });
-    if (!found) return res.status(404).json({ error: 'Partenaire introuvable' });
-    await sendSponsor(res, id);
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(NAME_TAKEN);
-    throw err;
-  }
+  const found = await withTransaction(async (client) => {
+    const { rowCount } = await client.query(
+      `UPDATE sponsors SET ${columns.map((c, i) => `${c} = $${i + 2}, `).join('')}updated_at = NOW()
+        WHERE id = $1`,
+      [id, ...columns.map((c) => values[c])]
+    );
+    if (rowCount > 0 && contacts) await saveContacts(client, id, contacts);
+    if (rowCount > 0 && counterparts) await saveCounterparts(client, id, counterparts, req.user.id);
+    return rowCount > 0;
+  }).catch(NAME_TAKEN);
+  if (!found) return res.status(404).json({ error: 'Partenaire introuvable' });
+  await sendSponsor(res, id);
 });
 
 /* ---------- Rangs (Bronze, Argent, Or, Platine + créés par l'équipe) ---------- */
@@ -425,7 +415,7 @@ function parseTier(body = {}, { partial = false } = {}) {
   }
   return { values };
 }
-const TIER_TAKEN = { error: 'Un rang porte déjà ce nom' };
+const TIER_TAKEN = unique('Un rang porte déjà ce nom');
 
 // GET /api/sponsoring/tiers — avec le nombre de partenaires de chaque rang
 router.get('/tiers', async (req, res) => {
@@ -441,18 +431,13 @@ router.get('/tiers', async (req, res) => {
 router.post('/tiers', async (req, res) => {
   const { values, error } = parseTier(req.body);
   if (error) return res.status(400).json({ error });
-  try {
-    const { rows } = await query(
-      `INSERT INTO sponsor_tiers (name, color, position)
-       VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM sponsor_tiers))
-       RETURNING *`,
-      [values.name, values.color]
-    );
-    res.status(201).json({ tier: { ...formatTier(rows[0]), sponsorCount: 0 } });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(TIER_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `INSERT INTO sponsor_tiers (name, color, position)
+     VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM sponsor_tiers))
+     RETURNING *`,
+    [values.name, values.color]
+  ).catch(TIER_TAKEN);
+  res.status(201).json({ tier: { ...formatTier(rows[0]), sponsorCount: 0 } });
 });
 
 // PATCH /api/sponsoring/tiers/:id { name?, color? }
@@ -463,17 +448,12 @@ router.patch('/tiers/:id', async (req, res) => {
   if (error) return res.status(400).json({ error });
   const columns = Object.keys(values); // name, color
   if (columns.length === 0) return res.status(400).json({ error: 'Rien à modifier' });
-  try {
-    const { rows } = await query(
-      `UPDATE sponsor_tiers SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
-      [id, ...columns.map((c) => values[c])]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: 'Rang introuvable' });
-    res.json({ tier: formatTier(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(TIER_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE sponsor_tiers SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
+    [id, ...columns.map((c) => values[c])]
+  ).catch(TIER_TAKEN);
+  if (rows.length === 0) return res.status(404).json({ error: 'Rang introuvable' });
+  res.json({ tier: formatTier(rows[0]) });
 });
 
 // DELETE /api/sponsoring/tiers/:id — uniquement s'il n'est attribué à aucun partenaire

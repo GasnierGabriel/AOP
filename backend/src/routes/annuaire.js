@@ -3,7 +3,7 @@ const { rateLimit } = require('express-rate-limit');
 const avatars = require('../avatars');
 const { ImageError } = require('../wikiImages');
 const { query } = require('../db');
-const { parseId } = require('../validation');
+const { parseId, unique } = require('../validation');
 const {
   userColumns,
   authenticateToken,
@@ -78,7 +78,7 @@ function parseTagInput(body = {}, { partial = false } = {}) {
   return { values };
 }
 
-const TAG_NAME_TAKEN = { error: 'Un tag porte déjà ce nom' };
+const TAG_NAME_TAKEN = unique('Un tag porte déjà ce nom');
 
 // Rôles et compétitions éditables (soi-même ou bureau)
 require('./career')(router);
@@ -232,17 +232,12 @@ router.post('/tags', requireBureau, async (req, res) => {
   const { values, error } = parseTagInput(req.body);
   if (error) return res.status(400).json({ error });
 
-  try {
-    const { rows } = await query(
-      `INSERT INTO tags (name, color, emoji, created_by) VALUES ($1, $2, $3, $4)
-       RETURNING id, name, color, emoji`,
-      [values.name, values.color, values.emoji, req.user.id]
-    );
-    res.status(201).json({ tag: formatTag(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(TAG_NAME_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `INSERT INTO tags (name, color, emoji, created_by) VALUES ($1, $2, $3, $4)
+     RETURNING id, name, color, emoji`,
+    [values.name, values.color, values.emoji, req.user.id]
+  ).catch(TAG_NAME_TAKEN);
+  res.status(201).json({ tag: formatTag(rows[0]) });
 });
 
 // PATCH /api/annuaire/tags/:id { name?, color?, emoji? } — modifie un tag (bureau)
@@ -255,19 +250,14 @@ router.patch('/tags/:id', requireBureau, async (req, res) => {
   const fields = Object.keys(values); // sous-ensemble de name / color / emoji
   if (fields.length === 0) return res.status(400).json({ error: 'Rien à modifier' });
 
-  try {
-    const { rows } = await query(
-      `UPDATE tags SET ${fields.map((f, i) => `${f} = $${i + 2}`).join(', ')}
-        WHERE id = $1
-        RETURNING id, name, color, emoji`,
-      [id, ...fields.map((f) => values[f])]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: 'Tag introuvable' });
-    res.json({ tag: formatTag(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(TAG_NAME_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE tags SET ${fields.map((f, i) => `${f} = $${i + 2}`).join(', ')}
+      WHERE id = $1
+      RETURNING id, name, color, emoji`,
+    [id, ...fields.map((f) => values[f])]
+  ).catch(TAG_NAME_TAKEN);
+  if (rows.length === 0) return res.status(404).json({ error: 'Tag introuvable' });
+  res.json({ tag: formatTag(rows[0]) });
 });
 
 // DELETE /api/annuaire/tags/:id — supprime un tag et le retire de tous les membres (bureau)

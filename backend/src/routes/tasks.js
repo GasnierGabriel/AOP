@@ -3,7 +3,7 @@
 const express = require('express');
 const { avatarUrl } = require('../avatars');
 const { query, withTransaction } = require('../db');
-const { parseId, isValidDate, optionalText } = require('../validation');
+const { parseId, isValidDate, optionalText, unique } = require('../validation');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const { notifyTaskAssignedLater } = require('../notifications/taskAssigned');
 const deps = require('../taskDependencies');
@@ -371,22 +371,17 @@ function parsePole(body = {}, { partial = false } = {}) {
   }
   return { values };
 }
-const POLE_TAKEN = { error: 'Un pôle porte déjà ce nom' };
+const POLE_TAKEN = unique('Un pôle porte déjà ce nom');
 
 router.post('/poles', requireBureau, async (req, res) => {
   const { values, error } = parsePole(req.body);
   if (error) return res.status(400).json({ error });
-  try {
-    const { rows } = await query(
-      `INSERT INTO task_poles (name, color, position)
-       VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM task_poles)) RETURNING *`,
-      [values.name, values.color]
-    );
-    res.status(201).json({ pole: { ...formatPole(rows[0]), taskCount: 0 } });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(POLE_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `INSERT INTO task_poles (name, color, position)
+     VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM task_poles)) RETURNING *`,
+    [values.name, values.color]
+  ).catch(POLE_TAKEN);
+  res.status(201).json({ pole: { ...formatPole(rows[0]), taskCount: 0 } });
 });
 
 router.patch('/poles/:id', requireBureau, async (req, res) => {
@@ -396,17 +391,12 @@ router.patch('/poles/:id', requireBureau, async (req, res) => {
   if (error) return res.status(400).json({ error });
   const columns = Object.keys(values); // name, color
   if (columns.length === 0) return res.status(400).json({ error: 'Rien à modifier' });
-  try {
-    const { rows } = await query(
-      `UPDATE task_poles SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
-      [id, ...columns.map((c) => values[c])]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: 'Pôle introuvable' });
-    res.json({ pole: formatPole(rows[0]) });
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json(POLE_TAKEN);
-    throw err;
-  }
+  const { rows } = await query(
+    `UPDATE task_poles SET ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
+    [id, ...columns.map((c) => values[c])]
+  ).catch(POLE_TAKEN);
+  if (rows.length === 0) return res.status(404).json({ error: 'Pôle introuvable' });
+  res.json({ pole: formatPole(rows[0]) });
 });
 
 // DELETE /api/tasks/poles/:id — uniquement s'il n'est utilisé par aucune tâche

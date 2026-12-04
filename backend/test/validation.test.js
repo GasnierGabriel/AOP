@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseId, isValidDate, optionalText } = require('../src/validation');
+const { parseId, isValidDate, optionalText, unique } = require('../src/validation');
 
 test('parseId : entier positif tenant dans un INTEGER', () => {
   assert.strictEqual(parseId('42'), 42);
@@ -19,4 +19,15 @@ test('optionalText : null si vide, undefined si invalide ou trop long', () => {
   assert.strictEqual(optionalText(undefined, 5), undefined);
   assert.strictEqual(optionalText(3, 5), undefined);
   assert.strictEqual(optionalText('abcdef', 5), undefined);
+});
+
+test('unique : violation d’unicité (23505) → 409 avec le message, autre erreur relancée telle quelle', async () => {
+  const taken = unique('Un tag porte déjà ce nom');
+  await assert.rejects(Promise.reject(Object.assign(new Error('dup'), { code: '23505' })).catch(taken), {
+    message: 'Un tag porte déjà ce nom',
+    status: 409,
+  });
+  const other = Object.assign(new Error('panne'), { code: '08006' });
+  await assert.rejects(Promise.reject(other).catch(taken), (err) => err === other);
+  assert.strictEqual(await Promise.resolve(1).catch(taken), 1);
 });
