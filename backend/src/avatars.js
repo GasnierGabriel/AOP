@@ -4,6 +4,7 @@
 // API qui montrent déjà ce membre (annuaire, tâches…), et une ancienne adresse cesse de fonctionner.
 const { query, withTransaction } = require('./db');
 const { ImageError } = require('./wikiImages');
+const { sharp, isHeic, heicToJpeg } = require('./images');
 
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 const SIZE = 512;
@@ -11,15 +12,6 @@ const MAX_PIXELS = 60 * 1000 * 1000;
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const avatarUrl = (avatarId) => (avatarId ? `/avatars/${avatarId}` : null); // relatif à l'adresse de l'API
-
-let sharpLib = null;
-const sharp = () => {
-  if (!sharpLib) {
-    sharpLib = require('sharp');
-    sharpLib.cache(false);
-  }
-  return sharpLib;
-};
 
 async function toSquareWebp(input) {
   return sharp()(input, { failOn: 'none', limitInputPixels: MAX_PIXELS }) // GIF animé : première image seulement
@@ -35,9 +27,8 @@ async function convertAvatar(input, filename = '') {
   try {
     return await toSquareWebp(input);
   } catch {
-    const heic = /\.(heic|heif)$/i.test(filename) || input.slice(4, 12).toString('latin1').startsWith('ftyphei');
-    if (!heic) throw new ImageError("Format d'image non reconnu (JPEG, PNG, WebP, GIF, AVIF ou HEIC)");
-    const jpeg = Buffer.from(await require('heic-convert')({ buffer: input, format: 'JPEG', quality: 0.9 }));
+    if (!isHeic(input, filename)) throw new ImageError("Format d'image non reconnu (JPEG, PNG, WebP, GIF, AVIF ou HEIC)");
+    const jpeg = await heicToJpeg(input);
     return toSquareWebp(jpeg);
   }
 }
