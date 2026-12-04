@@ -254,7 +254,7 @@ export default function WikiEditor() {
                 role="tab"
                 id={`editor-tab-${key}`}
                 aria-selected={tab === key}
-                aria-controls={`editor-panel-${key}`}
+                aria-controls={tab === key ? `editor-panel-${key}` : undefined}
                 tabIndex={tab === key ? 0 : -1}
                 className={tab === key ? 'is-active' : ''}
                 onClick={() => setTab(key)}

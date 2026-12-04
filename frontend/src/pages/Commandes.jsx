@@ -58,7 +58,7 @@ export default function Commandes({ session, onSessionChange }) {
   }, [data, openId]); // updateParams volontairement hors dépendances (recréée à chaque rendu)
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
-  if (!data) return <p className="muted">Chargement…</p>;
+  if (!data) return <p className="muted" role="status">Chargement…</p>;
 
   const counts = { open: 0, all: data.orders.length };
   for (const o of data.orders) {

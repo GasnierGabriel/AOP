@@ -14,7 +14,7 @@ import {
   formatEuro,
   ownerLabel,
 } from '../sponsoringConfig';
-import { formatDate, collator } from '../utils';
+import { formatDate, collator, norm } from '../utils';
 
 const byName = (a, b) => collator.compare(a.name, b.name);
 
@@ -137,7 +137,7 @@ export default function Sponsoring({ session, onSessionChange }) {
   );
 
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = norm(search.trim());
     const matchesOwner = (s) => {
       if (!ownerFilter) return true;
       if (ownerFilter === 'none') return !ownerLabel(s);
@@ -152,7 +152,7 @@ export default function Sponsoring({ session, onSessionChange }) {
         ...s.contacts.flatMap((c) => [c.name, c.role, c.email]),
         ...s.counterparts.map((c) => c.label),
       ].some(
-        (text) => text && text.toLowerCase().includes(term)
+        (text) => text && norm(text).includes(term)
       );
     const filtered = sponsors.filter(
       (s) =>
@@ -282,6 +282,7 @@ export default function Sponsoring({ session, onSessionChange }) {
           type="button"
           className={`filter ${statusFilter === 'all' ? 'filter-active' : ''}`}
           onClick={() => updateParams({ statut: null })}
+          aria-pressed={statusFilter === 'all'}
         >
           Tous <span className="filter-count">{counts.all}</span>
         </button>
@@ -291,6 +292,7 @@ export default function Sponsoring({ session, onSessionChange }) {
             type="button"
             className={`filter ${statusFilter === s.key ? 'filter-active' : ''}`}
             onClick={() => updateParams({ statut: s.key })}
+            aria-pressed={statusFilter === s.key}
           >
             <span className={`status-dot status-${s.key}`} aria-hidden="true" />
             {s.label} <span className="filter-count">{counts[s.key] || 0}</span>

@@ -2,6 +2,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { query, pool } = require('../db');
+const { parseId } = require('../validation');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const wikiImages = require('../wikiImages');
 const { avatarUrl } = require('../avatars');
@@ -151,7 +152,7 @@ router.post('/categories', requireBureau, async (req, res) => {
 
 // PATCH /api/wiki/categories/:id (bureau) — le slug reste stable pour ne pas casser les liens
 router.patch('/categories/:id', requireBureau, async (req, res) => {
-  const id = Number(req.params.id);
+  const id = parseId(req.params.id);
   const { values, error } = parseCategoryInput(req.body, { partial: true });
   if (error) return res.status(400).json({ error });
   const columns = Object.keys(values); // liste blanche : name, emoji, description
@@ -172,7 +173,7 @@ router.patch('/categories/:id', requireBureau, async (req, res) => {
 
 // DELETE /api/wiki/categories/:id (bureau) — uniquement si elle ne contient aucune page
 router.delete('/categories/:id', requireBureau, async (req, res) => {
-  const id = Number(req.params.id);
+  const id = parseId(req.params.id);
   const { rows } = await query('SELECT COUNT(*)::int AS n FROM wiki_pages WHERE category_id = $1', [id]);
   if (rows[0].n > 0) {
     return res.status(409).json({ error: `Cette catégorie contient ${rows[0].n} page(s) : déplace-les ou supprime-les d'abord` });
@@ -383,7 +384,7 @@ router.get('/pages/:slug/revisions/:id', async (req, res) => {
        JOIN wiki_pages p ON p.id = r.page_id
        LEFT JOIN users u ON u.id = r.edited_by
       WHERE p.slug = $1 AND r.id = $2`,
-    [req.params.slug, Number(req.params.id)]
+    [req.params.slug, parseId(req.params.id)]
   );
   if (rows.length === 0) return res.status(404).json({ error: 'Version introuvable' });
   const r = rows[0];

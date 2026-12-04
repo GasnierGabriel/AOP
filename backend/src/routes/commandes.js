@@ -3,6 +3,7 @@
 // à la trésorerie. Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée.
 const express = require('express');
 const { query, withTransaction } = require('../db');
+const { parseId } = require('../validation');
 const { authenticateToken, requireMember } = require('../auth');
 const { avatarUrl } = require('../avatars');
 const { CARRIERS, STATUS_LABEL, parseOrder, trackingUrl, OrderError } = require('../orders');
@@ -147,8 +148,8 @@ router.post(
 router.patch(
   '/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Commande introuvable' });
+    const id = parseId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Commande introuvable' });
     const v = parseOrder(req.body, { partial: true });
     const note = parseNote(req.body?.note);
 
@@ -219,8 +220,8 @@ router.patch(
 router.delete(
   '/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Commande introuvable' });
+    const id = parseId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Commande introuvable' });
     const { rows } = await query('SELECT * FROM purchase_orders WHERE id = $1', [id]);
     if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable' });
     if (!canDelete(rows[0], req.user)) {

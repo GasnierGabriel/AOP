@@ -305,7 +305,7 @@ export default function SponsoringHistorique() {
               </div>
 
               <div className="filters">
-                <button type="button" className={`filter ${status === 'all' ? 'filter-active' : ''}`} onClick={() => update({ statut: 'all' })}>
+                <button type="button" className={`filter ${status === 'all' ? 'filter-active' : ''}`} onClick={() => update({ statut: 'all' })} aria-pressed={status === 'all'}>
                   Tous <span className="filter-count">{season.stats.count}</span>
                 </button>
                 {FILTER_ORDER.map((key) => SPONSOR_STATUSES.find((s) => s.key === key)).map((s) => (
@@ -315,6 +315,7 @@ export default function SponsoringHistorique() {
                     className={`filter ${status === s.key ? 'filter-active' : ''}`}
                     onClick={() => update({ statut: s.key === 'signed' ? null : s.key })}
                     disabled={!season.stats.byStatus[s.key]}
+                    aria-pressed={status === s.key}
                   >
                     <span className={`status-dot status-${s.key}`} aria-hidden="true" />
                     {s.label} <span className="filter-count">{season.stats.byStatus[s.key] || 0}</span>

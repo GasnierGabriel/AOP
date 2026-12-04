@@ -145,7 +145,7 @@ function dependsOnList(args, tasks, current = []) {
   return list;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const { parisDate: today } = require('../accueil'); // date du jour à Paris (le conteneur est en UTC)
 
 // Ancres des titres d'une page du wiki, calculées comme dans l'interface (frontend/src/components/Markdown.jsx)
 const headingAnchor = (text) =>
@@ -1533,7 +1533,7 @@ function registerTreasuryTools(server, call, RO, RW) {
       }
       const sum = (list, f) => signedEuro(list.reduce((s, x) => s + f(x), 0));
       return {
-        date_du_jour: new Date().toISOString().slice(0, 10),
+        date_du_jour: today(),
         comptes: data.accounts.map((a) => ({
           id: a.id,
           nom: a.name,
@@ -1666,7 +1666,7 @@ function registerTreasuryTools(server, call, RO, RW) {
       const account = findAccount(data.accounts, args.compte);
       const body = {
         accountId: account.id,
-        date: args.date || new Date().toISOString().slice(0, 10),
+        date: args.date || today(),
         label: args.libelle,
         amount: args.sens === 'sortie' ? -args.montant : args.montant,
         reconciled: Boolean(args.pointee),
@@ -1743,7 +1743,7 @@ function registerTreasuryTools(server, call, RO, RW) {
         fromAccountId: from.id,
         toAccountId: to.id,
         amount: montant,
-        date: date || new Date().toISOString().slice(0, 10),
+        date: date || today(),
         label: libelle,
         notes,
       });

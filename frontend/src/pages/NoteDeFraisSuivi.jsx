@@ -48,7 +48,7 @@ export default function NoteDeFraisSuivi() {
       </div>
     );
   }
-  if (!report) return <p className="muted loading">Chargement…</p>;
+  if (!report) return <p className="muted loading" role="status">Chargement…</p>;
 
   return (
     <div className="card auth-card expense-public-card">

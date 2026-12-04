@@ -10,6 +10,7 @@ const {
 const { requireBearerAuth } = require('@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { query } = require('../db');
+const { parseId } = require('../validation');
 const { authenticateToken, requireMember, userColumns, canViewGallery } = require('../auth');
 const { hasSponsoringAccess } = require('../sponsoring');
 const oauth = require('./oauth');
@@ -189,8 +190,8 @@ router.post('/jetons', async (req, res) => {
 });
 
 router.delete('/jetons/:id', async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Identifiant invalide' });
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
   const { rowCount } = await query(
     "UPDATE oauth_tokens SET revoked_at = NOW() WHERE id = $1 AND user_id = $2 AND kind = 'personal' AND revoked_at IS NULL",
     [id, req.user.id]
