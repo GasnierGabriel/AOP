@@ -1,6 +1,6 @@
 export const TOKEN_KEY = 'arece_token';
 
-export const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:3000/api';
+export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
 // Adresses refusées comme identifiant (même liste par défaut que l'API)
 export const BLOCKED_EMAIL_DOMAINS = ['arece.eu', 'edu.ece.fr'];

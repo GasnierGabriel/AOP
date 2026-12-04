@@ -72,17 +72,15 @@ services:
     build: ./frontend
     restart: unless-stopped
     ports:
-      - "3001:3000"
+      - "3001:3001"
     environment:
-      REACT_APP_API_URL: http://localhost:3000/api
+      VITE_API_URL: http://localhost:3000/api
       # Hot reload depuis un volume monté (Windows / Docker Desktop)
-      WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"
-      # Le websocket de hot reload doit viser le port exposé côté hôte
-      WDS_SOCKET_PORT: 3001
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
     depends_on:
       - backend
 
