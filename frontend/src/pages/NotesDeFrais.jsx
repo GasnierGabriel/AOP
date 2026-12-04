@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { useUrlParams } from '../hooks';
 import { useConfirm } from '../components/ConfirmProvider';
+import CopyButton from '../components/CopyButton';
 import ExpenseDetails, { ExpenseComplete, ExpenseStatusPill } from '../components/ExpenseDetails';
 import ExpenseForm from '../components/ExpenseForm';
 import Modal from '../components/Modal';
@@ -30,13 +31,6 @@ function BureauPanel({ report, onChanged, onExpense, onDelete }) {
       setIban(data.report.iban);
     } catch (err) {
       setError(errorMessage(err, 'Impossible d’afficher l’IBAN'));
-    }
-  };
-  const copy = async (text) => {
-    try {
-      await navigator.clipboard.writeText(text.replace(/\s/g, ''));
-    } catch {
-      // copie refusée par le navigateur : l'IBAN reste affiché
     }
   };
 
@@ -76,9 +70,7 @@ function BureauPanel({ report, onChanged, onExpense, onDelete }) {
           {iban ? (
             <>
               <code>{iban}</code>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => copy(iban)}>
-                Copier
-              </button>
+              <CopyButton text={iban.replace(/\s/g, '')} />
             </>
           ) : (
             <button type="button" className="btn btn-outline btn-sm" onClick={showIban}>
@@ -150,7 +142,6 @@ export default function NotesDeFrais({ session, onSessionChange }) {
   const [creating, setCreating] = useState(params.get('nouvelle') === '1');
   const [openId, setOpenId] = useState(Number(params.get('note')) || null);
   const [expense, setExpense] = useState(null); // { report, treasury }
-  const [copied, setCopied] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false); // bureau : qui prévenir des nouvelles notes
 
   const load = useCallback(async () => {
@@ -281,21 +272,7 @@ export default function NotesDeFrais({ session, onSessionChange }) {
             <span>
               Lien à donner aux personnes extérieures (sans compte) pour déposer une note de frais : <a href={publicUrl}>{publicUrl.replace(/^https?:\/\//, '')}</a>
             </span>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(publicUrl);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                } catch {
-                  setCopied(false);
-                }
-              }}
-            >
-              {copied ? 'Copié ✓' : 'Copier le lien'}
-            </button>
+            <CopyButton text={publicUrl} label="Copier le lien" />
           </div>
         </>
       )}
