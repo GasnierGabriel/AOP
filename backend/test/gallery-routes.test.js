@@ -1,6 +1,5 @@
 // Permissions de chaque route de la galerie, pour chaque statut et niveau (service et Drive simulés, sans base)
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_secret_gallery_routes';
-require('express-async-errors');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
