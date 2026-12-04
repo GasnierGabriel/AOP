@@ -7,7 +7,7 @@ import TagPicker from '../components/TagPicker';
 import TagPill from '../components/TagPill';
 import { formatRank } from '../catalog';
 import Avatar from '../components/Avatar';
-import { collator } from '../utils';
+import { collator, norm } from '../utils';
 
 const FILTERS = [
   { key: 'all', label: 'Tous' },
@@ -292,16 +292,16 @@ export default function Annuaire() {
   );
 
   const visibleMembers = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = norm(search.trim());
     const filtered = members.filter(
       (m) =>
         (filter === 'all' || m.status === filter) &&
         (!tagFilter || m.tags.some((t) => t.id === tagFilter)) &&
         (!promoFilter || m.promo === Number(promoFilter)) &&
         (!term ||
-          m.fullName.toLowerCase().includes(term) ||
-          m.currentRoles.some((r) => r.name.toLowerCase().includes(term)) ||
-          m.tags.some((t) => t.name.toLowerCase().includes(term)))
+          norm(m.fullName).includes(term) ||
+          m.currentRoles.some((r) => norm(r.name).includes(term)) ||
+          m.tags.some((t) => norm(t.name).includes(term)))
     );
     return sortMembers(filtered, sortKey, sortDir);
   }, [members, filter, tagFilter, promoFilter, search, sortKey, sortDir]);

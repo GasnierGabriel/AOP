@@ -182,7 +182,7 @@ export default function NotesDeFrais({ session, onSessionChange }) {
   }, []);
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
-  if (!mine || (isBureau && !all)) return <p className="muted">Chargement…</p>;
+  if (!mine || (isBureau && !all)) return <p className="muted" role="status">Chargement…</p>;
 
   const list = view === 'bureau' ? all : mine;
   const open = openId ? (all || []).find((r) => r.id === openId) || mine.find((r) => r.id === openId) : null;

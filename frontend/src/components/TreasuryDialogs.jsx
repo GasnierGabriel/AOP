@@ -115,10 +115,10 @@ export function TreasuryTransferDialog({ accounts, onSaved, onClose }) {
 
 /* ---------- Comptes bancaires ---------- */
 
-const EMPTY_ACCOUNT = { name: '', bank: '', openingBalance: '', openingDate: today() };
+const emptyAccount = () => ({ name: '', bank: '', openingBalance: '', openingDate: today() });
 
 export function TreasuryAccountsDialog({ accounts, onChanged, onClose }) {
-  const [editing, setEditing] = useState(accounts.length === 0 ? { ...EMPTY_ACCOUNT } : null); // { id?, name, bank, openingBalance, openingDate }
+  const [editing, setEditing] = useState(accounts.length === 0 ? emptyAccount() : null); // { id?, name, bank, openingBalance, openingDate }
   const { busy, error, setError, run } = useRun();
   const confirm = useConfirm();
   const update = (field) => (e) => setEditing((prev) => ({ ...prev, [field]: e.target.value }));
@@ -233,7 +233,7 @@ export function TreasuryAccountsDialog({ accounts, onChanged, onClose }) {
         <>
           {error && <div role="alert" className="alert alert-error">{error}</div>}
           <div className="modal-actions">
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing({ ...EMPTY_ACCOUNT })}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(emptyAccount())}>
               + Nouveau compte
             </button>
             <span className="spacer" />

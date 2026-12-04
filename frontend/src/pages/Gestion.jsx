@@ -6,7 +6,7 @@ import { useConfirm } from '../components/ConfirmProvider';
 import PromoSelect from '../components/PromoSelect';
 import StatusBadge from '../components/StatusBadge';
 import Email from '../components/Email';
-import { formatDate } from '../utils';
+import { formatDate, norm } from '../utils';
 import Avatar from '../components/Avatar';
 
 const STATUS_OPTIONS = [
@@ -67,11 +67,11 @@ export default function Gestion({ session, onSessionChange }) {
   }, [members]);
 
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = norm(search.trim());
     return members.filter(
       (m) =>
         (filter === 'all' || (filter === 'bureau' ? m.isBureau : m.status === filter)) &&
-        (!term || m.fullName.toLowerCase().includes(term) || m.email.toLowerCase().includes(term))
+        (!term || norm(m.fullName).includes(term) || norm(m.email).includes(term))
     );
   }, [members, filter, search]);
 

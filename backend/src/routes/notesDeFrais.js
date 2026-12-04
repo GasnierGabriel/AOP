@@ -6,6 +6,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { query, withTransaction } = require('../db');
+const { parseId } = require('../validation');
 const { authenticateToken, requireMember } = require('../auth');
 const {
   EXPENSE_STATUSES,
@@ -340,8 +341,8 @@ router.get(
 );
 
 const loadForUser = async (req, res, { fullIban = false } = {}) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
+  const id = parseId(req.params.id);
+  if (!id) {
     res.status(404).json({ error: 'Note de frais introuvable' });
     return null;
   }
@@ -388,7 +389,7 @@ router.patch(
   '/:id',
   async (req, res) => {
     if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const body = req.body || {};
     const changes = {};
     if (body.status !== undefined) {
@@ -459,7 +460,7 @@ router.delete(
   '/:id',
   async (req, res) => {
     if (!req.user.is_bureau) return res.status(403).json({ error: 'Réservé aux membres du bureau' });
-    const { rowCount } = await query('DELETE FROM expense_reports WHERE id = $1', [Number(req.params.id)]);
+    const { rowCount } = await query('DELETE FROM expense_reports WHERE id = $1', [parseId(req.params.id)]);
     if (rowCount === 0) return res.status(404).json({ error: 'Note de frais introuvable' });
     res.status(204).end();
   }

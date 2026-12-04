@@ -129,7 +129,7 @@ export default function Tresorerie() {
   }, [data, seasonKey]);
 
   if (error) return <div role="alert" className="alert alert-error">{error}</div>;
-  if (!data || !derived) return <p className="muted">Chargement…</p>;
+  if (!data || !derived) return <p className="muted" role="status">Chargement…</p>;
 
   const { accounts, categories, poles, sponsors, seasons, season, inSeason, peer, running } = derived;
   const activeAccounts = data.accounts.filter((a) => !a.archived);

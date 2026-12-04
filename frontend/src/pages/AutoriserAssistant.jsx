@@ -37,7 +37,7 @@ export default function AutoriserAssistant({ session }) {
     <div className="card auth-card consent-card">
       <h1>Autoriser un assistant</h1>
       {error && <div role="alert" className="alert alert-error">{error}</div>}
-      {!error && !request && <p className="muted">Chargement…</p>}
+      {!error && !request && <p className="muted" role="status">Chargement…</p>}
       {request && (
         <>
           <p>

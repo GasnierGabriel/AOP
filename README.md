@@ -27,6 +27,9 @@ Sans la vitrine, ajouter `-f docker-compose.standalone.yml` : le service `web` p
 80/443, et Caddy obtient le certificat Let's Encrypt dès que `SITE_ADDRESS` est un nom de domaine
 pointant vers le serveur ; `REDIRECT_FROM=http://<ip>` redirige l'ancienne adresse vers `PUBLIC_URL`.
 
+Préproduction sur une copie de la base de prod : `deploy/preview.sh` (mode d'emploi en tête du script), puis
+les tests HTTP par module (droits, validations, assistant IA) dans `deploy/tests/`.
+
 ### Photo de profil
 
 Chaque membre peut ajouter, changer ou retirer sa photo depuis **Mon profil** (JPEG, PNG, WebP, GIF, AVIF ou HEIC,

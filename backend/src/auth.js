@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('./db');
+const { parisDate } = require('./accueil');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const TOKEN_TTL_DAYS = 7;
@@ -188,9 +189,10 @@ function requireBureau(req, res, next) {
   next();
 }
 
-// Année académique courante : du 1er septembre au 31 août
+// Année académique courante, à l'heure de Paris : du 1er septembre au 31 août
 function getCurrentAcademicYear(date = new Date()) {
-  const startYear = date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+  const [year, month] = parisDate(date).split('-').map(Number);
+  const startYear = month >= 9 ? year : year - 1;
   return {
     startYear,
     endYear: startYear + 1,

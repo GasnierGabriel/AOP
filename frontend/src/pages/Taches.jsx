@@ -7,7 +7,7 @@ import TaskDialog from '../components/TaskDialog';
 import TaskMap from '../components/TaskMap';
 import { blockingTasks } from '../taskGraph';
 import { PRIORITIES, PRIORITY_LABEL, TASK_STATUSES, assigneeName, dueState, isAssignedTo } from '../taskConfig';
-import { formatDate } from '../utils';
+import { formatDate, norm } from '../utils';
 import Avatar from '../components/Avatar';
 
 const DONE_PREVIEW = 20; // tâches faites affichées avant « Afficher les autres »
@@ -137,7 +137,7 @@ export default function Taches({ session, onSessionChange }) {
 
   // Filtres actifs ; « skip » ignore un critère pour calculer le compteur de son propre bouton
   const { visible, myOpen, lateCount } = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = norm(search.trim());
     const isLate = (t) => ['overdue', 'today'].includes(dueState(t));
     const matchesOwner = (t) => {
       if (!ownerFilter) return true;
@@ -150,7 +150,7 @@ export default function Taches({ session, onSessionChange }) {
       (!priorityFilter || t.priority === priorityFilter) &&
       (skip === 'late' || !lateOnly || isLate(t)) &&
       (skip === 'owner' || matchesOwner(t)) &&
-      (!term || [t.title, t.context, ...t.assignees.map(assigneeName)].some((x) => x && x.toLowerCase().includes(term)));
+      (!term || [t.title, t.context, ...t.assignees.map(assigneeName)].some((x) => x && norm(x).includes(term)));
     return {
       visible: tasks.filter((t) => matches(t)),
       // Compteurs cohérents avec les autres filtres : « En retard » pour le responsable choisi, etc.

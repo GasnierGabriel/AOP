@@ -2,6 +2,8 @@
 const crypto = require('crypto');
 const express = require('express');
 const { query, withTransaction } = require('../db');
+const { parseId } = require('../validation');
+const { parisDate } = require('../accueil');
 const { authenticateToken, requireBureau } = require('../auth');
 const {
   TreasuryError,
@@ -141,14 +143,13 @@ router.get(
       query('SELECT id, name FROM task_poles ORDER BY position, name'),
       query('SELECT id, name, status FROM sponsors ORDER BY LOWER(name)'),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
     res.json({
       accounts: accounts.rows.map(formatAccount),
       categories: categories.rows.map(formatCategory),
       operations,
       poles: poles.rows,
       sponsors: sponsors.rows,
-      season: seasonOf(today),
+      season: seasonOf(parisDate()),
     });
   }
 );
@@ -234,8 +235,8 @@ router.post(
 router.patch(
   '/operations/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Opération introuvable' });
+    const id = parseId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Opération introuvable' });
     const values = parseOperation(req.body, { partial: true });
     if (Object.keys(values).length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
 
@@ -321,8 +322,8 @@ router.patch(
 router.delete(
   '/operations/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Opération introuvable' });
+    const id = parseId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Opération introuvable' });
     const removed = await withTransaction(async (client) => {
       const [op] = await loadOperations('WHERE o.id = $1', [id], client, { lock: true });
       if (!op) return null;
@@ -404,7 +405,7 @@ router.post(
 router.patch(
   '/comptes/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const values = parseAccount(req.body, { partial: true });
     if (Object.keys(values).length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
     const account = await withTransaction(async (client) => {
@@ -434,7 +435,7 @@ router.patch(
 router.delete(
   '/comptes/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const done = await withTransaction(async (client) => {
       const before = await loadAccount(id, client);
       if (!before) return null;
@@ -476,7 +477,7 @@ router.patch(
     if (entries.length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
     const { rows } = await query(
       `UPDATE treasury_categories SET ${entries.map(([c], i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${entries.length + 1} RETURNING *`,
-      [...entries.map(([, v]) => v), Number(req.params.id)]
+      [...entries.map(([, v]) => v), parseId(req.params.id)]
     ).catch(uniqueName);
     if (!rows[0]) return res.status(404).json({ error: 'Catégorie introuvable' });
     res.json({ category: formatCategory(rows[0]) });
@@ -487,7 +488,7 @@ router.patch(
 router.delete(
   '/categories/:id',
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const done = await withTransaction(async (client) => {
       const { rows } = await client.query('DELETE FROM treasury_categories WHERE id = $1 RETURNING name', [id]);
       if (!rows[0]) return false;

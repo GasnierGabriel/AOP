@@ -45,7 +45,7 @@ export default function TreasuryExport() {
           Trésorerie et notes de frais (sans IBAN) exportées chaque jour à {status.hour} h dans{' '}
           {status.folderUrl ? (
             <a href={status.folderUrl} target="_blank" rel="noopener noreferrer">
-              Bureau › Trésorerie › S27
+              Bureau › Trésorerie
             </a>
           ) : (
             'le Drive du bureau'
