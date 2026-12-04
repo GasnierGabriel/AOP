@@ -1,7 +1,7 @@
-// Dépendances entre tâches : validation, détection des boucles, tâche bloquée (logique pure)
+// Dépendances entre tâches : validation, détection des boucles (logique pure)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseDependsOn, findCycle, isBlocked, MAX_DEPENDENCIES } = require('../src/taskDependencies');
+const { parseDependsOn, findCycle, MAX_DEPENDENCIES, DependencyError } = require('../src/taskDependencies');
 
 test('liste de dépendances : entiers positifs, doublons retirés, limite', () => {
   assert.deepEqual(parseDependsOn([3, '5', 3]), { ids: [3, 5] });
@@ -27,13 +27,8 @@ test('boucles : directe, indirecte, et liens qui n’en créent pas', () => {
   assert.deepEqual(findCycle([...edges, { taskId: 1, dependsOnId: 4 }], 4, [3]), [4, 3, 2, 1, 4]);
 });
 
-test('tâche bloquée : seulement si une dépendance n’est pas faite et qu’elle-même n’est pas faite', () => {
-  const status = new Map([
-    [1, 'done'],
-    [2, 'doing'],
-  ]);
-  assert.equal(isBlocked({ status: 'todo', dependsOn: [1] }, status), false);
-  assert.equal(isBlocked({ status: 'todo', dependsOn: [1, 2] }, status), true);
-  assert.equal(isBlocked({ status: 'done', dependsOn: [2] }, status), false);
-  assert.equal(isBlocked({ status: 'todo', dependsOn: [] }, status), false);
+test('erreur de dépendance : 400 avec son message (gestionnaire d’erreurs global)', () => {
+  const err = new DependencyError('Une des tâches choisies n’existe plus');
+  assert.equal(err.status, 400);
+  assert.equal(err.message, 'Une des tâches choisies n’existe plus');
 });

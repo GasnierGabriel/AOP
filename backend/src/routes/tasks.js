@@ -202,12 +202,6 @@ async function saveAssignees(client, taskId, assignees) {
   return assignees.map((a) => a.userId).filter((id) => id && !previous.has(id));
 }
 
-// Erreur de dépendance (boucle, tâche disparue) : renvoyée telle quelle pour un 400, les autres remontent
-const dependencyError = (err) => {
-  if (err instanceof deps.DependencyError) return err;
-  throw err;
-};
-
 const formatPole = (r) => ({ id: r.id, name: r.name, color: r.color, position: r.position });
 
 // GET /api/tasks — toutes les tâches, les pôles et les membres pouvant être responsables
@@ -251,8 +245,7 @@ router.post('/', async (req, res) => {
     if (assignees) added = await saveAssignees(client, rows[0].id, assignees);
     if (dependsOn) await saveDependencies(client, rows[0].id, dependsOn, req.user.id);
     return rows[0].id;
-  }).catch(dependencyError);
-  if (id instanceof deps.DependencyError) return res.status(400).json({ error: id.message });
+  });
   await sendTask(res, id, req.user, 201);
   notifyTaskAssignedLater(id, added, req.user);
 });
@@ -284,8 +277,7 @@ router.patch('/:id', async (req, res) => {
     if (rowCount > 0 && assignees) added = await saveAssignees(client, id, assignees);
     if (rowCount > 0 && dependsOn) await saveDependencies(client, id, dependsOn, req.user.id);
     return rowCount > 0;
-  }).catch(dependencyError);
-  if (found instanceof deps.DependencyError) return res.status(400).json({ error: found.message });
+  });
   if (!found) return res.status(404).json({ error: 'Tâche introuvable' });
   await sendTask(res, id, req.user);
   notifyTaskAssignedLater(id, added, req.user);

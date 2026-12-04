@@ -1,6 +1,5 @@
 // Importe l'historique du sponsoring (saisons passées) depuis un fichier JSON. Idempotent : relancer met à jour les fiches.
 // Usage dans le conteneur : node src/scripts/import-sponsor-history.js /chemin/sponsor_history.json
-try { process.loadEnvFile(); } catch {} // .env facultatif
 const fs = require('fs');
 const { pool } = require('../db');
 const { importHistory } = require('../sponsorHistory');

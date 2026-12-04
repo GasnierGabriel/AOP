@@ -5,6 +5,7 @@
 // « Gestionnaire de contenu » du dossier (« Contributeur » suffit, mais les anciennes copies ne vont pas à la corbeille).
 const { query } = require('../db');
 const { createExporter } = require('../sponsoringExport/exporter');
+const { folderUrl, sheetUrl } = require('../sponsoringExport/config');
 const { treasuryTabs, expenseTabs, receiptFolderName } = require('./sheets');
 const { seasonOf } = require('../treasury');
 const { parisDate: parisToday } = require('../accueil');
@@ -19,8 +20,6 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || 'http://localhost').replace(/\/+$/
 const RECEIPTS_FOLDER = 'Justificatifs notes de frais';
 
 const isEnabled = () => Boolean(FOLDER_ID) && process.env.TREASURY_EXPORT !== 'off';
-const folderUrl = (id) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
-const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
 
 const TARGETS = {
   treasury: {

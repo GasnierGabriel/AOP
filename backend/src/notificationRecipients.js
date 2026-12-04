@@ -3,10 +3,8 @@
 const { query, withTransaction } = require('./db');
 const { InputError: RecipientsError } = require('./validation');
 
-const TOPICS = {
-  orders: { prefColumn: 'notify_orders', bureauOnly: true, label: 'nouvelle demande de commande' },
-  expenses: { prefColumn: 'notify_expenses', bureauOnly: true, label: 'note de frais déposée ou complétée' },
-};
+// Sujet → colonne de préférence du membre (liste blanche). Seuls les membres du bureau (hors prospects) sont choisis.
+const TOPICS = { orders: 'notify_orders', expenses: 'notify_expenses' };
 
 /** Membres choisis pour un sujet (vide = tout le bureau). */
 async function getRecipients(topic) {
@@ -19,12 +17,9 @@ async function getRecipients(topic) {
 }
 
 /** Membres qu'on peut choisir : membres du bureau. */
-async function getCandidates(topic) {
+async function getCandidates() {
   const { rows } = await query(
-    `SELECT id, full_name, is_bureau FROM users
-      WHERE status <> 'prospect' AND ($1::boolean = FALSE OR is_bureau) AND (is_bureau OR status IN ('active', 'honorary'))
-      ORDER BY is_bureau DESC, full_name`,
-    [TOPICS[topic].bureauOnly]
+    `SELECT id, full_name, is_bureau FROM users WHERE is_bureau AND status <> 'prospect' ORDER BY full_name`
   );
   return rows.map((r) => ({ id: r.id, fullName: r.full_name, isBureau: r.is_bureau }));
 }
@@ -35,11 +30,9 @@ async function setRecipients(topic, userIds, byUserId) {
     throw new RecipientsError('Liste de membres invalide');
   }
   const ids = [...new Set(userIds)];
-  const allowed = new Set((await getCandidates(topic)).map((c) => c.id));
+  const allowed = new Set((await getCandidates()).map((c) => c.id));
   const refused = ids.filter((id) => !allowed.has(id));
-  if (refused.length) {
-    throw new RecipientsError(TOPICS[topic].bureauOnly ? 'Seuls des membres du bureau peuvent être choisis' : 'Membre introuvable ou non actif');
-  }
+  if (refused.length) throw new RecipientsError('Seuls des membres du bureau peuvent être choisis');
   await withTransaction(async (client) => {
     await client.query('DELETE FROM notification_recipients WHERE topic = $1', [topic]);
     for (const id of ids) {
@@ -54,11 +47,11 @@ async function setRecipients(topic, userIds, byUserId) {
  * exceptUserId : l'auteur de la demande n'est jamais prévenu de sa propre demande.
  */
 async function recipientsFor(topic, { exceptUserId = null } = {}) {
-  const { prefColumn, bureauOnly } = TOPICS[topic];
+  const prefColumn = TOPICS[topic];
   const { rows: chosen } = await query(
-    `SELECT u.id, u.email, u.full_name, (u.status <> 'prospect' AND ($2::boolean = FALSE OR u.is_bureau)) AS valid, u.${prefColumn} AS wants
+    `SELECT u.id, u.email, u.full_name, (u.status <> 'prospect' AND u.is_bureau) AS valid, u.${prefColumn} AS wants
        FROM notification_recipients n JOIN users u ON u.id = n.user_id WHERE n.topic = $1`,
-    [topic, bureauOnly]
+    [topic]
   );
   const valid = chosen.filter((u) => u.valid);
   // Membres choisis encore valides (même s'ils ont coupé ce mail ou sont l'auteur) : la liste s'applique ;
@@ -75,7 +68,7 @@ function recipientsRoutes(router, topic) {
   const bureauOnly = (req, res, next) =>
     req.user.is_bureau ? next() : res.status(403).json({ error: 'Réservé aux membres du bureau' });
   router.get('/notifications', bureauOnly, async (req, res) => {
-    const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates(topic)]);
+    const [recipients, candidates] = await Promise.all([getRecipients(topic), getCandidates()]);
     res.json({ recipients, candidates });
   });
   router.put('/notifications', bureauOnly, async (req, res) => {
