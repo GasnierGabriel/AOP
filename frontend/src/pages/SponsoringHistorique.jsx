@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import { CONTRIBUTION_LABEL, SPONSOR_STATUSES, STATUS_LABEL, formatEuro } from '../sponsoringConfig';
 import { formatDate, collator, norm } from '../utils';
 
@@ -190,7 +191,7 @@ function LoyaltyTable({ seasons, entries }) {
 export default function SponsoringHistorique() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useUrlParams();
 
   useEffect(() => {
     api
@@ -204,14 +205,6 @@ export default function SponsoringHistorique() {
   const season = seasons.find((s) => s.code === seasonCode);
   const status = params.get('statut') || 'signed';
   const search = params.get('q') || '';
-  const update = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(changes)) {
-      if (v) next.set(k, v);
-      else next.delete(k);
-    }
-    setParams(next, { replace: true });
-  };
 
   const seasonEntries = useMemo(() => (data?.entries || []).filter((e) => e.season === seasonCode), [data, seasonCode]);
   const shown = useMemo(() => {

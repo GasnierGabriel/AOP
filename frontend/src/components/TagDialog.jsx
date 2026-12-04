@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { DEFAULT_TAG_COLOR, EMOJI_CHOICES, TAG_COLORS, readableTextColor } from '../tagConfig';
 import TagPill from './TagPill';
 import Modal from './Modal';
@@ -11,23 +11,11 @@ export default function TagDialog({ tag, onSave, onDelete, onClose }) {
   const [name, setName] = useState(tag?.name || '');
   const [color, setColor] = useState(tag?.color || DEFAULT_TAG_COLOR);
   const [emoji, setEmoji] = useState(tag?.emoji || '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useRun();
 
   const confirm = useConfirm();
 
   const isCustomColor = color !== DEFAULT_TAG_COLOR && !TAG_COLORS.includes(color);
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();

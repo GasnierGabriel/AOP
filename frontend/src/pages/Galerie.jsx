@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { API_BASE, errorMessage } from '../api';
+import { formatDateTime } from '../utils';
 
 // Adresse d'une image de la galerie (lien signé renvoyé par l'API, relatif à l'API)
 export const galleryImage = (path) => (path ? `${API_BASE}${path}` : null);
@@ -19,9 +20,6 @@ export function albumPeriod(first, last) {
 }
 
 const photoCount = (n) => `${n} photo${n > 1 ? 's' : ''}`;
-
-export const formatDateTime = (value) =>
-  new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 
 // Carte d'album : couverture, nom, nombre de photos (sous-albums compris), période
 export function AlbumCard({ album }) {

@@ -1,3 +1,5 @@
+import { euroRoundFormat as euro, today } from './utils';
+
 // Pipeline des partenaires, dans l'ordre d'avancement
 export const SPONSOR_STATUSES = [
   { key: 'to_contact', label: 'À contacter' },
@@ -17,23 +19,13 @@ export const CONTRIBUTION_TYPES = [
 ];
 export const CONTRIBUTION_LABEL = Object.fromEntries(CONTRIBUTION_TYPES.map((t) => [t.key, t.label]));
 
-const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 export const formatEuro = (amount) => (amount === null || amount === undefined ? '' : euro.format(amount));
-
-const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// Date du jour (+ n jours) au format AAAA-MM-JJ (fuseau local), pour comparer aux dates saisies
-export function todayIso(days = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return isoDate(d);
-}
 
 // Relance en retard (rouge) ou imminente, sous 3 jours (orange). Sans objet une fois signé ou refusé.
 export function followUpState(sponsor) {
   if (!sponsor.nextActionDate || ['signed', 'declined'].includes(sponsor.status)) return null;
-  if (sponsor.nextActionDate < todayIso()) return 'overdue';
-  return sponsor.nextActionDate <= todayIso(3) ? 'soon' : null;
+  if (sponsor.nextActionDate < today()) return 'overdue';
+  return sponsor.nextActionDate <= today(3) ? 'soon' : null;
 }
 
 // Contreparties : à échéance « proche » sous 7 jours (même seuil que le badge de la barre de navigation)
@@ -43,10 +35,10 @@ export const COUNTERPART_SOON_DAYS = 7;
 export function counterpartState(counterpart) {
   if (counterpart.done) return 'done';
   if (!counterpart.dueDate) return null;
-  const today = todayIso();
-  if (counterpart.dueDate < today) return 'overdue';
-  if (counterpart.dueDate === today) return 'today';
-  return counterpart.dueDate <= todayIso(COUNTERPART_SOON_DAYS) ? 'soon' : null;
+  const now = today();
+  if (counterpart.dueDate < now) return 'overdue';
+  if (counterpart.dueDate === now) return 'today';
+  return counterpart.dueDate <= today(COUNTERPART_SOON_DAYS) ? 'soon' : null;
 }
 
 // Résumé des contreparties d'un partenaire : avancement, urgences et prochaine échéance non faite.

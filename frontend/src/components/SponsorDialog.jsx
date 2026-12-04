@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { errorMessage } from '../api';
+import { useRun } from '../hooks';
 import { CONTRIBUTION_TYPES, SPONSOR_STATUSES, counterpartState } from '../sponsoringConfig';
-import { formatDate, isComposing } from '../utils';
+import { DUE_LABEL, formatDate, isComposing } from '../utils';
 import Modal from './Modal';
 import { useConfirm } from './ConfirmProvider';
 
@@ -29,8 +30,6 @@ const fromSponsor = (s) => ({
 const NEW_TIER = '__new';
 const OTHER_OWNER = '__other';
 
-const COUNTERPART_BADGE = { overdue: 'En retard', today: "Aujourd'hui", soon: 'Bientôt' };
-
 // Création / modification d'un partenaire.
 // presetStatus : statut imposé à l'ouverture (ex : passage en « Signé » depuis le tableau, rang à choisir)
 export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defaultOwnerId, onCreateTier, onSave, onDelete, onClose }) {
@@ -40,8 +39,7 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
     ...(isEdit ? {} : { ownerId: defaultOwnerId ?? '' }),
     ...(presetStatus ? { status: presetStatus } : {}),
   }));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useRun();
   const [newTier, setNewTier] = useState(null); // { name, color } pendant la création d'un rang
   const nextKey = useRef(0); // clés des contacts et contreparties pas encore enregistrés
   const signed = form.status === 'signed';
@@ -92,17 +90,6 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
   };
   const removeCounterpart = (key) =>
     setForm((prev) => ({ ...prev, counterparts: prev.counterparts.filter((c) => c.key !== key) }));
-
-  const run = async (action, fallback) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, fallback));
-      setBusy(false);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -394,7 +381,7 @@ export default function SponsorDialog({ sponsor, team, tiers, presetStatus, defa
                       {state === 'done' ? (
                         <span className="cp-badge cp-done">{c.doneAt ? `Fait le ${formatDate(c.doneAt)}` : 'Fait'}</span>
                       ) : (
-                        state && <span className={`cp-badge cp-${state}`}>{COUNTERPART_BADGE[state]}</span>
+                        state && <span className={`cp-badge cp-${state}`}>{DUE_LABEL[state]}</span>
                       )}
                     </div>
                     <button

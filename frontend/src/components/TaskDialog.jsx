@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { PRIORITIES, TASK_STATUSES, assigneeKey, assigneeName, dueState } from '../taskConfig';
-import { formatDate, isComposing } from '../utils';
+import { DUE_LABEL, formatDate, isComposing } from '../utils';
 import Modal from './Modal';
 import TaskDependsField from './TaskDependsField';
 import { useConfirm } from './ConfirmProvider';
 
 const OTHER = '__other';
-const DUE_LABEL = { overdue: 'En retard', today: "Aujourd'hui", soon: 'Bientôt' };
 
 const fromTask = (t, presetStatus) => ({
   title: t?.title || '',

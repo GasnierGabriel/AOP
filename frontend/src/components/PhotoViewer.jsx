@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import api, { API_BASE, errorMessage } from '../api';
+import { formatDateTime } from '../utils';
 import Modal from './Modal';
 
 const SWIPE_MIN_PX = 50;
-
-const formatTakenAt = (value) =>
-  new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 
 // Visionneuse plein écran (fenêtre native : focus piégé, Échap, geste retour) : flèches du clavier, balayage sur mobile,
 // compteur « 12 / 148 », téléchargement de l'original, préchargement des photos voisines.
@@ -101,7 +99,7 @@ export default function PhotoViewer({ photos, index, total, canManage, coverTarg
           <span className="photo-viewer-counter">
             {index + 1} / {Math.max(total, photos.length)}
           </span>
-          <span className="photo-viewer-date">{formatTakenAt(photo.takenAt)}</span>
+          <span className="photo-viewer-date">{formatDateTime(photo.takenAt)}</span>
         </p>
         <div className="photo-viewer-actions">
           {coverTargets?.length > 0 && photo.thumbSm && (
