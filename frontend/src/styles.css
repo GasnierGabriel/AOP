@@ -1889,14 +1889,6 @@ input:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .wiki-category-add:hover { color: var(--white); border-color: var(--white); transform: none; box-shadow: none; }
 .wiki-section-title { margin: 8px 0 -4px; font-size: 0.85rem; }
-.wiki-list { list-style: none; margin: 0; padding: 0; }
-.wiki-item { display: flex; flex-direction: column; gap: 4px; padding: 14px 20px; }
-.wiki-item + .wiki-item { border-top: 1px solid var(--border); }
-.wiki-item-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wiki-item-title { font-weight: 600; font-size: 1rem; color: var(--navy); }
-.wiki-item-excerpt { margin: 0; font-size: 0.85rem; color: var(--muted); }
-.wiki-chip { font-size: 0.72rem; }
-.wiki-chip:hover { text-decoration: none; background: var(--hover); }
 .btn-outline-danger { border-color: rgba(230, 23, 47, 0.6); color: #ff8a97; }
 .btn-outline-danger:hover:not(:disabled) { border-color: var(--red); background: rgba(230, 23, 47, 0.12); }
 .wiki-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }

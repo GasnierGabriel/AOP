@@ -2,7 +2,8 @@
 // Suppression d'une tâche : son auteur ou le bureau. Pôles : gérés par le bureau.
 const express = require('express');
 const { avatarUrl } = require('../avatars');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
+const { parseId, isValidDate, optionalText } = require('../validation');
 const { authenticateToken, requireMember, requireBureau } = require('../auth');
 const { notifyTaskAssignedLater } = require('../notifications/taskAssigned');
 const deps = require('../taskDependencies');
@@ -12,26 +13,8 @@ router.use(authenticateToken, requireMember);
 
 const STATUSES = ['todo', 'doing', 'done'];
 const PRIORITIES = ['high', 'medium', 'low'];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_ASSIGNEES = 10;
-
-const isValidDate = (date) => typeof date === 'string' && DATE_RE.test(date) && !Number.isNaN(Date.parse(date));
-
-// Texte facultatif nettoyé : null si vide, undefined si invalide
-function optionalText(value, max) {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== 'string') return undefined;
-  const text = value.trim();
-  if (!text) return null;
-  return text.length <= max ? text : undefined;
-}
-
-function parseId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
 
 const SELECT_TASKS = `
   SELECT t.*, p.name AS pole_name, p.color AS pole_color, c.full_name AS created_by_name,
@@ -225,21 +208,6 @@ const dependencyError = (err) => {
   throw err;
 };
 
-async function inTransaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 const formatPole = (r) => ({ id: r.id, name: r.name, color: r.color, position: r.position });
 
 // GET /api/tasks — toutes les tâches, les pôles et les membres pouvant être responsables
@@ -275,7 +243,7 @@ router.post('/', async (req, res) => {
   values.updated_by = req.user.id;
   const columns = Object.keys(values);
   let added = [];
-  const id = await inTransaction(async (client) => {
+  const id = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `INSERT INTO tasks (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
       columns.map((c) => values[c])
@@ -299,7 +267,7 @@ router.patch('/:id', async (req, res) => {
   if (columns.length === 0 && !assignees && !dependsOn) return res.status(400).json({ error: 'Rien à modifier' });
 
   let added = [];
-  const found = await inTransaction(async (client) => {
+  const found = await withTransaction(async (client) => {
     // Date de réalisation : posée en passant à « Fait », retirée en sortant de « Fait »
     const completed = values.status === undefined ? '' : ", completed_at = CASE WHEN $2 = 'done' THEN COALESCE(completed_at, NOW()) ELSE NULL END";
     const params = [id];

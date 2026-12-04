@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { TASK_STATUSES } from '../taskConfig';
 import { dependentsMap, downstreamOf } from '../taskGraph';
+import { norm } from '../utils';
 
 const STATUS_LABEL = Object.fromEntries(TASK_STATUSES.map((s) => [s.key, s.label]));
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const MAX_RESULTS = 8;
 
 /**

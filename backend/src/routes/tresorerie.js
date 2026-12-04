@@ -1,7 +1,7 @@
 // Trésorerie : comptes bancaires de l'asso, opérations, catégories. Réservée au bureau (y compris via l'assistant IA).
 const crypto = require('crypto');
 const express = require('express');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
 const { authenticateToken, requireBureau } = require('../auth');
 const {
   TreasuryError,
@@ -107,21 +107,6 @@ async function log(client, req, action, entityId, summary, before = null, after 
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const describe = (op) => `${op.label} (${euro.format(op.amount)}, ${op.date})`;
-
-async function transaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
 
 // Vérifie que les rattachements existent et que la date n'est pas avant le solde de départ du compte
 async function checkLinks(client, values) {
@@ -235,7 +220,7 @@ router.post(
   '/operations',
   wrap(async (req, res) => {
     const values = parseOperation(req.body);
-    const op = await transaction(async (client) => {
+    const op = await withTransaction(async (client) => {
       await checkLinks(client, values);
       await checkDate(client, values.account_id, values.op_date);
       const { rows } = await client.query(
@@ -263,7 +248,7 @@ router.patch(
     const values = parseOperation(req.body, { partial: true });
     if (Object.keys(values).length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
 
-    const result = await transaction(async (client) => {
+    const result = await withTransaction(async (client) => {
       const [before] = await loadOperations('WHERE o.id = $1', [id], client, { lock: true });
       if (!before) return null;
       if (before.transferGroup) {
@@ -347,7 +332,7 @@ router.delete(
   wrap(async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Opération introuvable' });
-    const removed = await transaction(async (client) => {
+    const removed = await withTransaction(async (client) => {
       const [op] = await loadOperations('WHERE o.id = $1', [id], client, { lock: true });
       if (!op) return null;
       const all = op.transferGroup ? await loadOperations('WHERE o.transfer_group = $1', [op.transferGroup], client) : [op];
@@ -377,7 +362,7 @@ router.post(
     const label = parseOperation({ label: req.body?.label || 'Virement entre comptes' }, { partial: true }).label;
     const noteText = parseOperation({ notes: notes ?? null }, { partial: true }).notes;
 
-    const ops = await transaction(async (client) => {
+    const ops = await withTransaction(async (client) => {
       for (const accountId of [from, to]) {
         await checkLinks(client, { account_id: accountId });
         await checkDate(client, accountId, date);
@@ -411,7 +396,7 @@ router.post(
   '/comptes',
   wrap(async (req, res) => {
     const values = parseAccount(req.body);
-    const account = await transaction(async (client) => {
+    const account = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `INSERT INTO treasury_accounts (name, bank, opening_balance, opening_date, position, created_by)
          VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), 0) + 1 FROM treasury_accounts), $5) RETURNING id`,
@@ -431,7 +416,7 @@ router.patch(
     const id = Number(req.params.id);
     const values = parseAccount(req.body, { partial: true });
     if (Object.keys(values).length === 0) return res.status(400).json({ error: 'Aucun champ à modifier' });
-    const account = await transaction(async (client) => {
+    const account = await withTransaction(async (client) => {
       const before = await loadAccount(id, client);
       if (!before) return null;
       if (values.opening_date) {
@@ -459,7 +444,7 @@ router.delete(
   '/comptes/:id',
   wrap(async (req, res) => {
     const id = Number(req.params.id);
-    const done = await transaction(async (client) => {
+    const done = await withTransaction(async (client) => {
       const before = await loadAccount(id, client);
       if (!before) return null;
       if (before.operationCount > 0) throw new TreasuryError('Ce compte a des opérations : archive-le plutôt');
@@ -512,7 +497,7 @@ router.delete(
   '/categories/:id',
   wrap(async (req, res) => {
     const id = Number(req.params.id);
-    const done = await transaction(async (client) => {
+    const done = await withTransaction(async (client) => {
       const { rows } = await client.query('DELETE FROM treasury_categories WHERE id = $1 RETURNING name', [id]);
       if (!rows[0]) return false;
       await log(client, req, 'category.delete', id, `Catégorie « ${rows[0].name} » supprimée`);

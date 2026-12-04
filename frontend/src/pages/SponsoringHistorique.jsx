@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { CONTRIBUTION_LABEL, SPONSOR_STATUSES, STATUS_LABEL, formatEuro } from '../sponsoringConfig';
-import { formatDate } from '../utils';
+import { formatDate, collator, norm } from '../utils';
 
 // Couleurs des rangs historiques (les rangs de la saison en cours sont gérés dans Périclès)
 const TIER_COLORS = { Platine: '#6f8fa3', Diamant: '#7fb3d5', Or: '#d4a017', Argent: '#9ea3a8', Bronze: '#cd7f32', Étain: '#8a8f96', Ami: '#7aa874' };
@@ -13,8 +13,6 @@ const CONFIDENCE = {
   deduit: { label: 'Déduit', title: 'Reconstitué à partir d’indices (logo, dossier, présentation) : à confirmer' },
 };
 const FILTER_ORDER = ['signed', 'negotiation', 'contacted', 'declined', 'to_contact'];
-const collator = new Intl.Collator('fr', { sensitivity: 'base' });
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 function TierChip({ tier }) {
   if (!tier) return null;

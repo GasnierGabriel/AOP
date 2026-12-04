@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import Modal from './Modal';
+import { norm } from '../utils';
 
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /**
  * Bureau : membres prévenus par mail d'une nouvelle commande / note de frais. endpoint : '/commandes' ou '/notes-de-frais'.

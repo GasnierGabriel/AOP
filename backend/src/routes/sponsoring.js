@@ -1,6 +1,7 @@
 // Sponsoring : suivi des partenaires (bureau + membres tagués « Sponsoring »)
 const express = require('express');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
+const { parseId, isValidDate, optionalText } = require('../validation');
 const { authenticateToken } = require('../auth');
 const { SPONSORING_TAG, requireSponsoring } = require('../sponsoring');
 const sponsoringExport = require('../sponsoringExport');
@@ -13,7 +14,6 @@ const STATUSES = ['to_contact', 'contacted', 'negotiation', 'signed', 'declined'
 const CONTRIBUTION_TYPES = ['money', 'material', 'service', 'mixed'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URL_RE = /^https?:\/\/\S+\.\S+/i;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const TIER_REQUIRED = { error: 'Indique le rang du partenaire signé (Bronze, Argent, Or, Platine…)', code: 'TIER_REQUIRED' };
@@ -93,18 +93,6 @@ async function sponsoringTeam() {
   );
   return rows.map((r) => ({ id: r.id, fullName: r.full_name }));
 }
-
-// Texte facultatif nettoyé : null si vide, undefined si invalide
-function optionalText(value, max) {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== 'string') return undefined;
-  const text = value.trim();
-  if (!text) return null;
-  return text.length <= max ? text : undefined;
-}
-
-const isValidDate = (date) => typeof date === 'string' && DATE_RE.test(date) && !Number.isNaN(Date.parse(date));
 
 // Valide le corps de requête. En mode partiel (PATCH), seuls les champs présents sont pris.
 async function parseSponsor(body = {}, { partial = false } = {}) {
@@ -277,21 +265,6 @@ function parseCounterparts(list) {
   return { items };
 }
 
-async function inTransaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 // Remplace les contreparties d'un partenaire par la liste reçue :
 // identifiants connus mis à jour, nouvelles lignes insérées, lignes absentes supprimées
 async function saveCounterparts(client, sponsorId, items, userId) {
@@ -330,11 +303,6 @@ async function sendSponsor(res, id, status = 200) {
   if (rows.length === 0) return res.status(404).json({ error: 'Partenaire introuvable' });
   const children = await childrenBySponsor([id]);
   res.status(status).json({ sponsor: formatSponsor(rows[0], children.get(id)) });
-}
-
-function parseId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 // GET /api/sponsoring/sponsors — tous les partenaires (avec leurs contacts et contreparties)
@@ -387,7 +355,7 @@ router.post('/sponsors', async (req, res) => {
   values.created_by = req.user.id;
   const columns = Object.keys(values);
   try {
-    const id = await inTransaction(async (client) => {
+    const id = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `INSERT INTO sponsors (${columns.join(', ')})
          VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})
@@ -423,7 +391,7 @@ router.patch('/sponsors/:id', async (req, res) => {
   if (finalStatus === 'signed' && !finalTier) return res.status(400).json(TIER_REQUIRED);
 
   try {
-    const found = await inTransaction(async (client) => {
+    const found = await withTransaction(async (client) => {
       const { rowCount } = await client.query(
         `UPDATE sponsors SET ${columns.map((c, i) => `${c} = $${i + 2}, `).join('')}updated_at = NOW()
           WHERE id = $1`,

@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { CATEGORY_KIND_LABEL, formatMoney, parseAmountInput } from '../treasuryConfig';
-import { formatDate, timeAgo } from '../utils';
+import { formatDate, timeAgo, today } from '../utils';
 import Modal from './Modal';
 import { useConfirm } from './ConfirmProvider';
 
-const today = () => new Date().toLocaleDateString('sv-SE');
 
 // Montant signé saisi pour un solde de départ (« -120,50 » accepté) → nombre, ou null
 function parseSigned(value) {
