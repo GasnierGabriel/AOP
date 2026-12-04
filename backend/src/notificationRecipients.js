@@ -1,6 +1,6 @@
 // Destinataires des mails « nouvelle commande » et « nouvelle note de frais » : choisis par le bureau (ex : trésorier,
 // président). Sans choix, tout le bureau est prévenu. Chacun garde sa préférence (Informations de connexion).
-const { query, pool } = require('./db');
+const { query, withTransaction } = require('./db');
 
 const TOPICS = {
   orders: { prefColumn: 'notify_orders', bureauOnly: true, label: 'nouvelle demande de commande' },
@@ -43,20 +43,12 @@ async function setRecipients(topic, userIds, byUserId) {
   if (refused.length) {
     throw new RecipientsError(TOPICS[topic].bureauOnly ? 'Seuls des membres du bureau peuvent être choisis' : 'Membre introuvable ou non actif');
   }
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  await withTransaction(async (client) => {
     await client.query('DELETE FROM notification_recipients WHERE topic = $1', [topic]);
     for (const id of ids) {
       await client.query('INSERT INTO notification_recipients (topic, user_id, added_by) VALUES ($1, $2, $3)', [topic, id, byUserId]);
     }
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
   return getRecipients(topic);
 }
 

@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { query, pool } = require('../db');
+const { query, withTransaction } = require('../db');
 const {
   BLOCKED_EMAIL_DOMAINS,
   BLOCKED_EMAIL_MESSAGE,
@@ -100,33 +100,29 @@ router.post('/signup', signupLimit, async (req, res) => {
   if (error) return res.status(400).json({ error });
 
   const passwordHash = await hashPassword(body.password);
-  const client = await pool.connect();
   let user;
   try {
-    await client.query('BEGIN');
-    const { rows } = await client.query(
-      `INSERT INTO users (email, password_hash, full_name, linkedin_url, promo)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING ${userColumns()}`,
-      [
-        body.email.trim().toLowerCase(),
-        passwordHash,
-        body.fullName.trim(),
-        cleanLinkedin(body.linkedinUrl),
-        body.promo === undefined ? null : cleanPromo(body.promo),
-      ]
-    );
-    user = rows[0];
-    await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [user.id]);
-    await client.query('COMMIT');
+    user = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `INSERT INTO users (email, password_hash, full_name, linkedin_url, promo)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING ${userColumns()}`,
+        [
+          body.email.trim().toLowerCase(),
+          passwordHash,
+          body.fullName.trim(),
+          cleanLinkedin(body.linkedinUrl),
+          body.promo === undefined ? null : cleanPromo(body.promo),
+        ]
+      );
+      await client.query('INSERT INTO user_profile (user_id) VALUES ($1)', [rows[0].id]);
+      return rows[0];
+    });
   } catch (err) {
-    await client.query('ROLLBACK');
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
     }
     throw err;
-  } finally {
-    client.release();
   }
 
   const token = await issueToken(user.id);
@@ -384,30 +380,20 @@ router.post('/reset-password', resetLimit, async (req, res) => {
   }
   const passwordHash = await hashPassword(password);
 
-  const client = await pool.connect();
-  let userId;
-  try {
-    await client.query('BEGIN');
+  const userId = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT id, user_id FROM password_resets
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() FOR UPDATE`,
       [typeof token === 'string' ? hashToken(token) : '']
     );
-    if (rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(400).json(INVALID_RESET);
-    }
-    userId = rows[0].user_id;
-    await client.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [userId, passwordHash]);
-    await client.query('UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [userId]);
-    await client.query('DELETE FROM auth_tokens WHERE user_id = $1', [userId]); // déconnecte les autres appareils
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+    if (rows.length === 0) return null;
+    const { user_id: id } = rows[0];
+    await client.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [id, passwordHash]);
+    await client.query('UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [id]);
+    await client.query('DELETE FROM auth_tokens WHERE user_id = $1', [id]); // déconnecte les autres appareils
+    return id;
+  });
+  if (!userId) return res.status(400).json(INVALID_RESET);
 
   res.json({ token: await issueToken(userId) });
 });

@@ -2,7 +2,7 @@
 // converties en WebP sans métadonnées (ni GPS ni appareil), stockées dans la base (donc dans les sauvegardes).
 // Servies à une adresse au nom aléatoire (UUID), changée à chaque nouvelle photo : l'adresse n'est donnée que par les
 // API qui montrent déjà ce membre (annuaire, tâches…), et une ancienne adresse cesse de fonctionner.
-const { pool, query } = require('./db');
+const { query, withTransaction } = require('./db');
 const { ImageError } = require('./wikiImages');
 
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
@@ -45,9 +45,7 @@ async function convertAvatar(input, filename = '') {
 /** Nouvelle photo d'un membre (ses anciennes sont supprimées) ; renvoie son adresse. */
 async function setAvatar(userId, input, filename) {
   const data = await convertAvatar(input, filename);
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  return withTransaction(async (client) => {
     await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
     const { rows } = await client.query(
       'INSERT INTO user_avatars (user_id, data, size_bytes) VALUES ($1, $2, $3) RETURNING id',
@@ -55,31 +53,17 @@ async function setAvatar(userId, input, filename) {
     );
     await client.query('UPDATE users SET avatar_id = $2 WHERE id = $1', [userId, rows[0].id]);
     await client.query('DELETE FROM user_avatars WHERE user_id = $1 AND id <> $2', [userId, rows[0].id]);
-    await client.query('COMMIT');
     return avatarUrl(rows[0].id);
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /** Retire la photo d'un membre : plus aucune image de lui en base, son ancienne adresse ne répond plus. */
 async function removeAvatar(userId) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  return withTransaction(async (client) => {
     await client.query('UPDATE users SET avatar_id = NULL WHERE id = $1', [userId]);
     const { rowCount } = await client.query('DELETE FROM user_avatars WHERE user_id = $1', [userId]);
-    await client.query('COMMIT');
     return rowCount > 0;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function getAvatar(id) {
