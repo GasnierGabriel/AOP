@@ -1,5 +1,6 @@
 // Commandes (demandes d'achat) : statuts, transporteurs, validation des champs (logique pure, testée)
 const { parseCents, centsToSql, isValidDate } = require('./treasury');
+const { InputError: OrderError, text: cleanText, optionalId } = require('./validation');
 
 const ORDER_STATUSES = ['requested', 'pending', 'ordered', 'delivered', 'cancelled'];
 const STATUS_LABEL = { requested: 'Demandée', pending: 'En attente', ordered: 'Commandée', delivered: 'Livrée', cancelled: 'Annulée' };
@@ -28,21 +29,8 @@ function trackingUrl(carrier, number) {
   return c && c.url ? c.url(encodeURIComponent(n.replace(/\s+/g, ''))) : null;
 }
 
-class OrderError extends Error {
-  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
-}
-
-const text = (value, max, label, { required = false } = {}) => {
-  if (value === null || value === undefined) {
-    if (required) throw new OrderError(`${label} requis`);
-    return null;
-  }
-  if (typeof value !== 'string') throw new OrderError(`${label} invalide`);
-  const v = value.trim();
-  if (required && !v) throw new OrderError(`${label} requis`);
-  if (v.length > max) throw new OrderError(`${label} trop long (${max} caractères max)`);
-  return v || null;
-};
+// Commandes : espaces internes conservés (contrairement à la trésorerie et aux notes de frais)
+const text = (value, max, label, options) => cleanText(value, max, label, { ...options, keepSpaces: true });
 
 const money = (value, label) => {
   if (value === null || value === undefined || value === '') return null;
@@ -77,11 +65,7 @@ function parseOrder(body = {}, { partial = false } = {}) {
     v.quantity = q;
   }
   if (has('estimatedAmount')) v.estimated_amount = money(body.estimatedAmount, 'Montant estimé');
-  if (has('poleId')) {
-    const id = body.poleId === null || body.poleId === '' || body.poleId === undefined ? null : Number(body.poleId);
-    if (id !== null && (!Number.isInteger(id) || id <= 0)) throw new OrderError('Pôle invalide');
-    v.pole_id = id;
-  }
+  if (has('poleId')) v.pole_id = optionalId(body.poleId, 'Pôle');
   if (has('neededBy')) v.needed_by = date(body.neededBy, 'Date de besoin');
   if (has('details')) v.details = text(body.details ?? null, 5000, 'Détails');
   if (!partial) return v;

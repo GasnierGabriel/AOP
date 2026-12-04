@@ -3,11 +3,7 @@
 
 const MAX_CENTS = 100_000_000_00; // 100 M€ : garde-fou contre les fautes de frappe
 
-const { isValidDate } = require('./validation');
-
-class TreasuryError extends Error {
-  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
-}
+const { isValidDate, InputError: TreasuryError, text, optionalId } = require('./validation');
 
 // « 1 234,56 », « -12.5 », 42 → centimes ; null si invalide
 function parseCents(value) {
@@ -29,25 +25,6 @@ const centsToNumber = (cents) => cents / 100;
 const centsToSql = (cents) => (cents / 100).toFixed(2);
 // NUMERIC renvoyé par pg sous forme de texte → centimes
 const sqlToCents = (value) => (value === null || value === undefined ? 0 : Math.round(Number(value) * 100));
-
-const optionalId = (value, label) => {
-  if (value === null || value === '' || value === undefined) return null;
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) throw new TreasuryError(`${label} invalide`);
-  return id;
-};
-
-const text = (value, max, label, { required = false } = {}) => {
-  if (value === null || value === undefined) {
-    if (required) throw new TreasuryError(`${label} requis`);
-    return null;
-  }
-  if (typeof value !== 'string') throw new TreasuryError(`${label} invalide`);
-  const v = value.trim().replace(/[ \t]+/g, ' ');
-  if (required && !v) throw new TreasuryError(`${label} requis`);
-  if (v.length > max) throw new TreasuryError(`${label} trop long (${max} caractères max)`);
-  return v || null;
-};
 
 /**
  * Corps d'une opération → colonnes. partial : seuls les champs présents (modification).

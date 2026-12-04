@@ -1,6 +1,7 @@
 // Notes de frais : statuts, IBAN, justificatifs et validation des demandes (logique pure, testée)
 const crypto = require('crypto');
 const { parseCents, centsToSql, isValidDate } = require('./treasury');
+const { InputError: ExpenseError, text, optionalId } = require('./validation');
 
 const EXPENSE_STATUSES = ['submitted', 'reviewing', 'needs_info', 'approved', 'paid', 'rejected'];
 const STATUS_LABEL = {
@@ -17,23 +18,7 @@ const MAX_FILES = 6;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 
-class ExpenseError extends Error {
-  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
-}
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const text = (value, max, label, { required = false } = {}) => {
-  if (value === null || value === undefined) {
-    if (required) throw new ExpenseError(`${label} requis`);
-    return null;
-  }
-  if (typeof value !== 'string') throw new ExpenseError(`${label} invalide`);
-  const v = value.trim().replace(/[ \t]+/g, ' ');
-  if (required && !v) throw new ExpenseError(`${label} requis`);
-  if (v.length > max) throw new ExpenseError(`${label} trop long (${max} caractères max)`);
-  return v || null;
-};
 
 /** IBAN normalisé (sans espaces, majuscules) s'il est valide (longueur et clé de contrôle mod 97), sinon null. */
 function normalizeIban(value) {
@@ -69,11 +54,7 @@ function parseReport(body = {}, { external = false } = {}) {
   const cents = parseCents(body.amount);
   if (cents === null || cents <= 0) throw new ExpenseError('Montant invalide (ex : 42,50)');
   v.amount = centsToSql(cents);
-  if (!external) {
-    const pole = body.poleId === null || body.poleId === '' || body.poleId === undefined ? null : Number(body.poleId);
-    if (pole !== null && (!Number.isInteger(pole) || pole <= 0)) throw new ExpenseError('Pôle invalide');
-    v.pole_id = pole;
-  }
+  if (!external) v.pole_id = optionalId(body.poleId, 'Pôle');
   v.iban = normalizeIban(body.iban);
   if (!v.iban) throw new ExpenseError('IBAN invalide : vérifie qu’il est complet (ex : FR76 3000 6000 0112 3456 7890 189)');
   v.iban_holder = text(body.ibanHolder, 150, 'Titulaire du compte', { required: true });

@@ -30,4 +30,29 @@ const unique = (message) => (err) => {
   throw err.code === '23505' ? Object.assign(new Error(message), { status: 409 }) : err;
 };
 
-module.exports = { parseId, isValidDate, optionalText, unique };
+class InputError extends Error {
+  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
+}
+
+// Texte saisi : null si absent ou vide, InputError si invalide, requis ou trop long. Espaces internes réduits sauf keepSpaces.
+const text = (value, max, label, { required = false, keepSpaces = false } = {}) => {
+  if (value === null || value === undefined) {
+    if (required) throw new InputError(`${label} requis`);
+    return null;
+  }
+  if (typeof value !== 'string') throw new InputError(`${label} invalide`);
+  const v = keepSpaces ? value.trim() : value.trim().replace(/[ \t]+/g, ' ');
+  if (required && !v) throw new InputError(`${label} requis`);
+  if (v.length > max) throw new InputError(`${label} trop long (${max} caractères max)`);
+  return v || null;
+};
+
+// Identifiant facultatif : null si absent ou vide, sinon id valide (parseId) ; InputError « <label> invalide » sinon
+const optionalId = (value, label) => {
+  if (value === null || value === '' || value === undefined) return null;
+  const id = parseId(value);
+  if (!id) throw new InputError(`${label} invalide`);
+  return id;
+};
+
+module.exports = { parseId, isValidDate, optionalText, unique, InputError, text, optionalId };

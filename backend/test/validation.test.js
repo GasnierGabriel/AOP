@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseId, isValidDate, optionalText, unique } = require('../src/validation');
+const { parseId, isValidDate, optionalText, unique, text, optionalId, InputError } = require('../src/validation');
 
 test('parseId : entier positif tenant dans un INTEGER', () => {
   assert.strictEqual(parseId('42'), 42);
@@ -30,4 +30,23 @@ test('unique : violation d’unicité (23505) → 409 avec le message, autre err
   const other = Object.assign(new Error('panne'), { code: '08006' });
   await assert.rejects(Promise.reject(other).catch(taken), (err) => err === other);
   assert.strictEqual(await Promise.resolve(1).catch(taken), 1);
+});
+
+test('text : requis, invalide, trop long, espaces internes réduits sauf keepSpaces', () => {
+  assert.strictEqual(text(undefined, 5, 'Nom'), null);
+  assert.strictEqual(text('  ', 5, 'Nom'), null);
+  assert.strictEqual(text(' a \t b ', 5, 'Nom'), 'a b');
+  assert.strictEqual(text(' a  b ', 5, 'Nom', { keepSpaces: true }), 'a  b');
+  assert.throws(() => text(null, 5, 'Nom', { required: true }), { message: 'Nom requis', status: 400 });
+  assert.throws(() => text(' ', 5, 'Nom', { required: true }), { message: 'Nom requis' });
+  assert.throws(() => text(3, 5, 'Nom'), { message: 'Nom invalide' });
+  assert.throws(() => text('abcdef', 5, 'Nom'), { message: 'Nom trop long (5 caractères max)' });
+});
+
+test('optionalId : vide → null, id valide, sinon « <label> invalide » (400)', () => {
+  for (const empty of [null, undefined, '']) assert.strictEqual(optionalId(empty, 'Pôle'), null);
+  assert.strictEqual(optionalId('7', 'Pôle'), 7);
+  for (const bad of [0, '0', -1, 'abc', 1.5, 2 ** 31]) {
+    assert.throws(() => optionalId(bad, 'Pôle'), (err) => err instanceof InputError && err.status === 400 && err.message === 'Pôle invalide');
+  }
 });

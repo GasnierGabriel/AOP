@@ -1,15 +1,12 @@
 // Destinataires des mails « nouvelle commande » et « nouvelle note de frais » : choisis par le bureau (ex : trésorier,
 // président). Sans choix, tout le bureau est prévenu. Chacun garde sa préférence (Informations de connexion).
 const { query, withTransaction } = require('./db');
+const { InputError: RecipientsError } = require('./validation');
 
 const TOPICS = {
   orders: { prefColumn: 'notify_orders', bureauOnly: true, label: 'nouvelle demande de commande' },
   expenses: { prefColumn: 'notify_expenses', bureauOnly: true, label: 'note de frais déposée ou complétée' },
 };
-
-class RecipientsError extends Error {
-  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
-}
 
 /** Membres choisis pour un sujet (vide = tout le bureau). */
 async function getRecipients(topic) {

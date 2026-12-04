@@ -3,7 +3,7 @@
 // à la trésorerie. Suppression : le bureau, ou le demandeur tant que la demande n'est pas traitée.
 const express = require('express');
 const { query, withTransaction } = require('../db');
-const { parseId } = require('../validation');
+const { parseId, text } = require('../validation');
 const { authenticateToken, requireMember } = require('../auth');
 const { avatarUrl } = require('../avatars');
 const { CARRIERS, STATUS_LABEL, parseOrder, trackingUrl, OrderError } = require('../orders');
@@ -96,13 +96,7 @@ async function checkPole(client, poleId) {
   if (rowCount === 0) throw new OrderError('Pôle introuvable');
 }
 
-const parseNote = (value) => {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw new OrderError('Message invalide');
-  const v = value.trim();
-  if (v.length > 1000) throw new OrderError('Message trop long (1000 caractères max)');
-  return v || null;
-};
+const parseNote = (value) => text(value, 1000, 'Message', { keepSpaces: true });
 
 recipientsRoutes(router, 'orders');
 
@@ -156,10 +150,9 @@ router.patch(
     let treasuryOperationId;
     if (req.body?.treasuryOperationId !== undefined) {
       if (!req.user.is_bureau) return res.status(403).json({ error: 'Seul le bureau relie une commande à la trésorerie' });
-      treasuryOperationId = req.body.treasuryOperationId === null ? null : Number(req.body.treasuryOperationId);
-      if (treasuryOperationId !== null && (!Number.isInteger(treasuryOperationId) || treasuryOperationId <= 0)) {
-        throw new OrderError('Opération de trésorerie invalide');
-      }
+      // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
+      treasuryOperationId = req.body.treasuryOperationId === null ? null : parseId(req.body.treasuryOperationId);
+      if (treasuryOperationId === null && req.body.treasuryOperationId !== null) throw new OrderError('Opération de trésorerie invalide');
     }
     if (Object.keys(v).length === 0 && treasuryOperationId === undefined && !note) {
       return res.status(400).json({ error: 'Aucun champ à modifier' });

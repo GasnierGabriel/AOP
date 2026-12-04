@@ -6,7 +6,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { query, withTransaction } = require('../db');
-const { parseId } = require('../validation');
+const { parseId, text, optionalId } = require('../validation');
 const { authenticateToken, requireMember } = require('../auth');
 const {
   EXPENSE_STATUSES,
@@ -175,13 +175,7 @@ async function createReport(values, files, { userId, external, ip, note }) {
   return { id, token };
 }
 
-const parseNote = (value, max = 1000) => {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw new ExpenseError('Message invalide');
-  const v = value.trim();
-  if (v.length > max) throw new ExpenseError(`Message trop long (${max} caractères max)`);
-  return v || null;
-};
+const parseNote = (value) => text(value, 1000, 'Message', { keepSpaces: true });
 
 // Complément par le demandeur (note « À compléter ») : message et/ou justificatifs, la note repart au bureau
 async function completeReport(row, { message, files, userId, actorName }) {
@@ -398,15 +392,11 @@ router.patch(
     }
     const message = parseNote(body.message);
     const internalNote = parseNote(body.internalNote);
-    if (body.poleId !== undefined) {
-      changes.pole_id = body.poleId === null || body.poleId === '' ? null : Number(body.poleId);
-      if (changes.pole_id !== null && (!Number.isInteger(changes.pole_id) || changes.pole_id <= 0)) throw new ExpenseError('Pôle invalide');
-    }
+    if (body.poleId !== undefined) changes.pole_id = optionalId(body.poleId, 'Pôle');
     if (body.treasuryOperationId !== undefined) {
-      changes.treasury_operation_id = body.treasuryOperationId === null ? null : Number(body.treasuryOperationId);
-      if (changes.treasury_operation_id !== null && (!Number.isInteger(changes.treasury_operation_id) || changes.treasury_operation_id <= 0)) {
-        throw new ExpenseError('Opération de trésorerie invalide');
-      }
+      // null délie ; '' et 0 sont refusés (pas optionalId, qui accepte '')
+      changes.treasury_operation_id = body.treasuryOperationId === null ? null : parseId(body.treasuryOperationId);
+      if (changes.treasury_operation_id === null && body.treasuryOperationId !== null) throw new ExpenseError('Opération de trésorerie invalide');
     }
     if (changes.status === 'needs_info' && !message) throw new ExpenseError('Indique au demandeur ce qu’il doit compléter');
     if (changes.status === 'rejected' && !message) throw new ExpenseError('Indique au demandeur le motif du refus');
