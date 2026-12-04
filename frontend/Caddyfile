@@ -37,7 +37,7 @@
 
 	handle {
 		root * /srv
-		# Assets CRA hashés : cache long ; le reste (index.html des routes SPA) : revalidé à chaque fois
+		# Assets hashés du build : cache long ; le reste (index.html des routes SPA) : revalidé à chaque fois
 		@static path /static/*
 		@notStatic not path /static/*
 		header @static Cache-Control "public, max-age=31536000, immutable"
