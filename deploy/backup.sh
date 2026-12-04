@@ -11,3 +11,12 @@ docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U arece -d a
 find "$BACKUP_DIR" -name 'arece_db-*.sql.gz' -mtime +14 -delete
 
 echo "Sauvegarde OK : $FILE"
+
+# Copie chiffrée (AES-256, phrase secrète gardée hors du dépôt) dans le Drive du bureau : BACKUP_DRIVE_FOLDER_ID dans .env.
+# Sans phrase secrète : rien. Un échec n'interrompt ni la sauvegarde locale ni un déploiement.
+PASS="${BACKUP_PASSPHRASE_FILE:-$HOME/.pericles-backup-passphrase}"
+if [ -f "$PASS" ]; then
+  gpg --batch --yes --quiet --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-file "$PASS" -o - "$FILE" |
+    docker compose -f docker-compose.prod.yml exec -T backend node src/scripts/backup-to-drive.js "$(basename "$FILE").gpg" ||
+    echo "Copie Drive : ECHEC (sauvegarde locale OK)"
+fi

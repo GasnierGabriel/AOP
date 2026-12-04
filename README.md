@@ -143,6 +143,20 @@ Bouton « Exporter maintenant » et liens sur la page Trésorerie ; journal `tre
 partent alors pas à la corbeille). Variables : `TREASURY_EXPORT_FOLDER_ID`, `TREASURY_EXPORT_HOUR` (6),
 `TREASURY_EXPORT_ARCHIVE_DAYS` (90), `TREASURY_EXPORT=off` pour couper.
 
+### Sauvegardes de la base
+
+Chaque nuit (cron, 3 h 30), `deploy/backup.sh` sauvegarde la base dans `~/backups` sur le serveur (14 jours), puis en
+dépose une copie **chiffrée** (AES-256, gpg) dans le Drive partagé **Bureau › Sauvegardes Périclès**
+(`BACKUP_DRIVE_FOLDER_ID`) : les 30 dernières nuits, plus celle du 1er de chaque mois gardée un an (les autres partent à
+la corbeille). La base contient les IBAN en clair : la copie n'est jamais déposée sans chiffrement. La phrase secrète est
+sur le serveur dans `~/.pericles-backup-passphrase` (chmod 600, hors du dépôt) **et doit aussi être gardée hors du
+serveur** (gestionnaire de mots de passe du bureau) : sans elle, les copies du Drive sont illisibles. Le compte de
+service doit être « Gestionnaire de contenu » du dossier. Restauration d'une copie du Drive :
+
+```bash
+gpg -d arece_db-AAAAMMJJ-HHMMSS.sql.gz.gpg | gunzip | docker compose -f docker-compose.prod.yml exec -T postgres psql -U arece -d arece_db
+```
+
 ### Relance des tâches en retard (mail)
 
 Chaque matin à partir de 8 h (heure de Paris, `TASK_REMINDER_HOUR`), chaque responsable inscrit reçoit **un seul
