@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import ColorLabelsDialog from '../components/ColorLabelsDialog';
 import TagPill from '../components/TagPill';
 import TaskDialog from '../components/TaskDialog';
@@ -84,21 +84,13 @@ export default function Taches({ session, onSessionChange }) {
   const columnRefs = useRef({});
 
   // Filtres dans l'URL, comme l'annuaire et le sponsoring
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams();
   const search = params.get('q') || '';
   const poleFilter = params.get('pole') || '';
   const ownerFilter = params.get('resp') || '';
   const priorityFilter = params.get('prio') || '';
   const lateOnly = params.get('retard') === '1';
   const view = params.get('vue') === 'carte' ? 'carte' : 'kanban';
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === '' || value === undefined) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   const loadAll = () =>
     api

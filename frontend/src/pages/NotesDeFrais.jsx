@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import { useConfirm } from '../components/ConfirmProvider';
 import ExpenseDetails, { ExpenseComplete, ExpenseStatusPill } from '../components/ExpenseDetails';
 import ExpenseForm from '../components/ExpenseForm';
@@ -139,7 +139,7 @@ function BureauPanel({ report, onChanged, onExpense, onDelete }) {
 
 export default function NotesDeFrais({ session, onSessionChange }) {
   const isBureau = Boolean(session?.user.isBureau);
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams();
   const view = isBureau && params.get('vue') !== 'mes' ? 'bureau' : 'mes';
   const statusFilter = params.get('statut') || 'open';
   const search = params.get('q') || '';
@@ -152,15 +152,6 @@ export default function NotesDeFrais({ session, onSessionChange }) {
   const [expense, setExpense] = useState(null); // { report, treasury }
   const [copied, setCopied] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false); // bureau : qui prévenir des nouvelles notes
-
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === '' || value === undefined) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   const load = useCallback(async () => {
     try {

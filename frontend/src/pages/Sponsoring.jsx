@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import SponsorDialog from '../components/SponsorDialog';
 import TagPill from '../components/TagPill';
 import ColorLabelsDialog from '../components/ColorLabelsDialog';
@@ -73,7 +74,7 @@ export default function Sponsoring({ session, onSessionChange }) {
   const [tiersOpen, setTiersOpen] = useState(false);
 
   // Filtres et tri dans l'URL, comme l'annuaire
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams();
   const search = params.get('q') || '';
   const statusFilter = params.get('statut') || 'all';
   const ownerFilter = params.get('resp') || '';
@@ -81,14 +82,6 @@ export default function Sponsoring({ session, onSessionChange }) {
   const urgentFilter = params.get('contreparties') === 'urgent';
   const sortKey = params.get('tri') || 'name';
   const sortDir = params.get('ordre') || 'asc';
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === '' || value === undefined) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   const loadAll = () =>
     Promise.all([api.get('/sponsoring/sponsors'), api.get('/sponsoring/team'), api.get('/sponsoring/tiers')])

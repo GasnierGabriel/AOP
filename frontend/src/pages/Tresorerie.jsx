@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import BalanceChart from '../components/BalanceChart';
 import TreasuryExport from '../components/TreasuryExport';
 import TreasuryOperationDialog from '../components/TreasuryOperationDialog';
@@ -73,7 +73,7 @@ export default function Tresorerie() {
   const [error, setError] = useState('');
   const [rowError, setRowError] = useState('');
   const [dialog, setDialog] = useState(null); // { kind: 'operation' | 'transfer' | 'accounts' | 'categories' | 'history', operation? }
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams('saison');
 
   const accountFilter = params.get('compte') || '';
   const categoryFilter = params.get('cat') || '';
@@ -84,15 +84,6 @@ export default function Tresorerie() {
   const search = params.get('q') || '';
   const currentSeason = seasonOf(today());
   const seasonKey = params.get('saison') ?? currentSeason.key; // « tout » = toutes les périodes
-
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === undefined || (value === '' && key !== 'saison')) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   const load = useCallback(
     () =>

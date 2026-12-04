@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import StatusBadge from '../components/StatusBadge';
 import TagList from '../components/TagList';
 import TagPicker from '../components/TagPicker';
@@ -233,7 +234,7 @@ export default function Annuaire() {
   const [error, setError] = useState(null);
 
   // Filtres et tri dans l'URL : conservés au retour d'une fiche, et partageables
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams();
   const search = params.get('q') || '';
   const filter = params.get('statut') || 'all';
   const tagFilter = params.get('tag') ? Number(params.get('tag')) : null;
@@ -241,15 +242,6 @@ export default function Annuaire() {
   const sortKey = params.get('tri') || 'name';
   const sortDir = params.get('ordre') || 'asc';
   const view = params.get('vue') === 'liste' ? 'liste' : 'cartes';
-
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === '' || value === undefined) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   useEffect(() => {
     api

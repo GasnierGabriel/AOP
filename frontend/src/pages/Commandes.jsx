@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { useUrlParams } from '../hooks';
 import Avatar from '../components/Avatar';
 import NotifyRecipientsDialog from '../components/NotifyRecipientsDialog';
 import OrderDialog, { TrackingLink } from '../components/OrderDialog';
@@ -15,7 +15,7 @@ export default function Commandes({ session, onSessionChange }) {
   const [dialog, setDialog] = useState(null); // {} : nouvelle demande ; commande : consultation / suivi
   const [expense, setExpense] = useState(null); // { order, treasury } : dépense à enregistrer (bureau)
   const [notifyOpen, setNotifyOpen] = useState(false); // bureau : qui prévenir des nouvelles demandes
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlParams();
   const isBureau = Boolean(session?.user.isBureau);
   const myId = session?.user.id;
 
@@ -24,15 +24,6 @@ export default function Commandes({ session, onSessionChange }) {
   const poleFilter = params.get('pole') || '';
   const search = params.get('q') || '';
   const openId = Number(params.get('commande')) || null;
-
-  const updateParams = (changes) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === '' || value === undefined) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
 
   const load = useCallback(
     () =>
