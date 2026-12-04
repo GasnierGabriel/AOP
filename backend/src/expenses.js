@@ -17,7 +17,9 @@ const MAX_FILES = 6;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 
-class ExpenseError extends Error {}
+class ExpenseError extends Error {
+  status = 400; // erreur de saisie : renvoyée telle quelle au client par le gestionnaire d'erreurs global
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
