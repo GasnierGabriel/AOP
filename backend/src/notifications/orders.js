@@ -3,7 +3,7 @@
 const { query } = require('../db');
 const mailer = require('../mailer');
 const { STATUS_LABEL, CARRIERS, trackingUrl } = require('../orders');
-const { frDate } = require('./time');
+const { frDate, firstName } = require('./time');
 const { recipientsFor } = require('../notificationRecipients');
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -36,8 +36,7 @@ const describe = (o) =>
     .join(' · ');
 
 function buildNewOrderMail({ recipient, actor, order }) {
-  const firstName = String(recipient.full_name || '').split(' ')[0] || '';
-  const paragraphs = [`Bonjour ${firstName},`, `${actor.full_name} demande une commande :`, { item: order.title, note: describe(order) }];
+  const paragraphs = [`Bonjour ${firstName(recipient.full_name)},`, `${actor.full_name} demande une commande :`, { item: order.title, note: describe(order) }];
   if (order.details) paragraphs.push(`Détails : ${order.details.length > 500 ? `${order.details.slice(0, 500).trimEnd()}…` : order.details}`);
   if (order.url) paragraphs.push(`Lien : ${order.url}`);
   const { text, html } = mailer.layout({
@@ -50,8 +49,7 @@ function buildNewOrderMail({ recipient, actor, order }) {
 }
 
 function buildStatusMail({ actor, order, note }) {
-  const firstName = String(order.requester_name || '').split(' ')[0] || '';
-  const paragraphs = [`Bonjour ${firstName},`, `${actor.full_name} a mis à jour ta demande :`, { item: order.title, note: `${STATUS_LABEL[order.status]}` }];
+  const paragraphs = [`Bonjour ${firstName(order.requester_name)},`, `${actor.full_name} a mis à jour ta demande :`, { item: order.title, note: `${STATUS_LABEL[order.status]}` }];
   if (note) paragraphs.push(`Message : ${note}`);
   if (order.expected_iso && order.status === 'ordered') paragraphs.push(`Livraison prévue le ${frDate(order.expected_iso)}.`);
   if (order.tracking_number) {

@@ -3,19 +3,18 @@
 // Rien aux alumni, membres d'honneur ni comptes non validés. Désactivable par chaque membre.
 const { query } = require('../db');
 const mailer = require('../mailer');
-const { frDate } = require('./time');
+const { frDate, firstName } = require('./time');
 
 const STATUS = { todo: 'À faire', doing: 'En cours', done: 'Fait' };
 const PRIORITY = { high: 'priorité haute', medium: 'priorité moyenne', low: 'priorité basse' };
 
 function buildMail({ recipient, actor, task, others }) {
-  const firstName = String(recipient.full_name || '').split(' ')[0] || 'à toi';
   const notes = [STATUS[task.status], PRIORITY[task.priority]];
   if (task.due_date) notes.push(`échéance le ${frDate(task.due_date)}`);
   if (task.pole) notes.push(task.pole);
   const context = String(task.context || '').trim();
   const paragraphs = [
-    `Bonjour ${firstName},`,
+    `Bonjour ${firstName(recipient.full_name) || 'à toi'},`,
     `${actor.full_name} t’a confié cette tâche :`,
     { item: task.title, note: notes.join(' · ') },
   ];

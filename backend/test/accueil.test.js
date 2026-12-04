@@ -30,6 +30,7 @@ test('prénom tiré du nom complet', () => {
   assert.equal(accueil.firstName('  Léo   Martin '), 'Léo');
   assert.equal(accueil.firstName(''), '');
   assert.equal(accueil.firstName(undefined), '');
+  assert.equal(accueil.firstName(null), ''); // nom absent (ex : note de frais d'un membre) : pas de « null »
 });
 
 test('blocs autorisés selon le profil', () => {

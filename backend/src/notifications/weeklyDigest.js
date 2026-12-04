@@ -5,7 +5,8 @@
 // Un seul envoi par personne et par semaine (notification_log), désactivable par chaque membre.
 const { query } = require('../db');
 const mailer = require('../mailer');
-const { TIME_ZONE, frDate } = require('./time');
+const { TIME_ZONE, frDate, firstName } = require('./time');
+const { sendLogged } = require('./taskReminders');
 
 const KIND = 'weekly_digest';
 const STATUS = { todo: 'À faire', doing: 'En cours' };
@@ -91,8 +92,7 @@ async function buildDigests() {
   for (const u of users) {
     const mine = tasks.filter((t) => t.assignees.some((a) => a.userId === u.id));
     if (!u.is_bureau && mine.length === 0) continue; // rien à dire à ce membre cette semaine
-    const firstName = String(u.full_name || '').split(' ')[0] || 'à toi';
-    const paragraphs = [`Bonjour ${firstName},`, 'Voici le point de la semaine sur les tâches de Périclès.'];
+    const paragraphs = [`Bonjour ${firstName(u.full_name) || 'à toi'},`, 'Voici le point de la semaine sur les tâches de Périclès.'];
     if (mine.length) paragraphs.push(...personalBlocks(mine));
     else paragraphs.push('Aucune tâche ouverte ne t’est assignée en ce moment.');
     if (u.is_bureau) paragraphs.push(...overviewBlocks(tasks));
@@ -115,25 +115,7 @@ async function buildDigests() {
 // Envoie les récaps de la semaine qui ne l'ont pas encore été
 async function sendWeeklyDigest() {
   if (!mailer.isEnabled()) return { sent: 0, skipped: 'mail non configuré' };
-  const digests = await buildDigests();
-  let sent = 0;
-  const errors = [];
-  for (const d of digests) {
-    const { rowCount } = await query(
-      `INSERT INTO notification_log (user_id, kind, sent_on) VALUES ($1, $2, $3::date)
-       ON CONFLICT (user_id, kind, sent_on) DO NOTHING`,
-      [d.userId, KIND, d.today]
-    );
-    if (rowCount === 0) continue;
-    try {
-      await mailer.sendMail({ to: d.email, subject: d.subject, text: d.text, html: d.html });
-      sent += 1;
-    } catch (err) {
-      await query('DELETE FROM notification_log WHERE user_id = $1 AND kind = $2 AND sent_on = $3::date', [d.userId, KIND, d.today]);
-      errors.push(`${d.email} : ${err.message}`);
-    }
-  }
-  return { sent, recipients: digests.length, errors };
+  return sendLogged(KIND, await buildDigests(), ({ subject, text, html }) => ({ subject, text, html }));
 }
 
 module.exports = { buildDigests, sendWeeklyDigest, KIND };
